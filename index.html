@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#100e1d" />
+    <meta name="description" content="听两声提示，再等一拍。和 Mallow 一起点亮窗外的夜灯。" />
+    <link rel="icon" href="data:," />
+    <link rel="preload" href="%BASE_URL%art/title-plaque.png" as="image" />
+    <title>Mallow 的夜灯工坊</title>
+  </head>
+  <body>
+    <main class="game" aria-label="Mallow 的夜灯工坊">
+      <section class="stage" aria-label="关卡画面" tabindex="-1">
+        <canvas id="workshop" aria-hidden="true"></canvas>
+        <div class="controls" hidden>
+          <button class="pause" type="button" data-action="pause" aria-label="暂停" title="暂停（Esc）">
+            <span aria-hidden="true"></span>
+          </button>
+          <kbd class="space" aria-label="空格键">SPACE</kbd>
+        </div>
+        <div class="count-in" aria-hidden="true" hidden></div>
+        <div class="practice-tip" role="status" hidden></div>
+        <div class="overlay"></div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
