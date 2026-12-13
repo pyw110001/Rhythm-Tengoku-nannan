@@ -7,17 +7,17 @@ export const MISS_GRACE_MS = 150;
 export const CALIBRATION_BEATS = 12;
 export const MAX_CALIBRATION_MS = 180;
 
-export const PATTERNS = ['A', 'B', 'echo'] as const;
+export const PATTERNS = ['A', 'B', 'echo', 'relay'] as const;
 export type Pattern = typeof PATTERNS[number];
-type Section = 'foundation' | 'syncopated' | 'transition' | 'climax' | 'finale';
-type PhraseSpec = { pattern: 'A' | 'B'; demonstration?: boolean } | {
-  pattern: 'echo'; beats: readonly number[]; section: 'transition' | 'climax' | 'finale'; demonstration?: boolean;
-};
+export type Difficulty = 'easy' | 'advanced';
+type ReplySection = 'transition' | 'climax' | 'finale';
+type ReplySpec = { beats: readonly number[]; demonstration?: boolean; guided?: boolean };
+type SingleSpec = { pattern: 'A' | 'B'; demonstration?: boolean };
+type PhraseSpec = SingleSpec
+  | (ReplySpec & { pattern: 'echo'; section: ReplySection })
+  | { pattern: 'relay'; section: ReplySection; rounds: readonly ReplySpec[] };
 
-export interface Phrase {
-  index: number;
-  pattern: Pattern;
-  section: Section;
+interface TurnTiming {
   demonstration: boolean;
   startMs: number;
   answerMs: number;
@@ -28,40 +28,73 @@ export interface Phrase {
   closeMs: number;
 }
 
+export interface SingleTurn extends TurnTiming {
+  pattern: 'A' | 'B';
+}
+
+export interface ReplyTurn extends TurnTiming {
+  pattern: 'echo' | 'relay';
+  handoffMs: number;
+  guided: boolean;
+}
+
+export type Turn = SingleTurn | ReplyTurn;
+
+export interface Phrase {
+  index: number;
+  pattern: Pattern;
+  section: 'foundation' | 'syncopated' | ReplySection;
+  startMs: number;
+  endMs: number;
+  turns: readonly Turn[];
+}
+
 export interface Chart {
   phrases: readonly Phrase[];
   durationMs: number;
 }
 
+function replyTurn(pattern: ReplyTurn['pattern'], spec: ReplySpec, measure: number): ReplyTurn {
+  const startMs = measure * BAR_MS;
+  const short = pattern === 'relay';
+  const answerMs = short ? startMs + 2 * BEAT_MS : (measure + 1) * BAR_MS;
+  const handoffMs = short ? startMs + 1.25 * BEAT_MS : answerMs - BEAT_MS;
+  const cuesMs = spec.beats.map((beat) => startMs + beat * BEAT_MS);
+  const targetsMs = spec.beats.map((beat) => answerMs + beat * BEAT_MS);
+  return {
+    pattern, demonstration: spec.demonstration ?? false, guided: spec.guided ?? false, startMs, answerMs, handoffMs,
+    endMs: (measure + (short ? 1 : 2)) * BAR_MS, cuesMs, targetsMs,
+    openMs: Math.min(answerMs, targetsMs[0] - HIT_WINDOW_MS),
+    closeMs: targetsMs[targetsMs.length - 1] + HIT_WINDOW_MS,
+  };
+}
+
 function compileChart(specs: readonly PhraseSpec[]): Chart {
   let measure = 0;
   const phrases = specs.map((spec, index): Phrase => {
-    const { pattern, demonstration = false } = spec;
+    const { pattern } = spec;
     const startMs = measure * BAR_MS;
-    measure += pattern === 'echo' ? 2 : 1;
-    const endMs = measure * BAR_MS;
-    if (pattern === 'echo') {
-      const answerMs = (measure - 1) * BAR_MS;
-      const cuesMs = spec.beats.map((beat) => startMs + beat * BEAT_MS);
-      const targetsMs = spec.beats.map((beat) => answerMs + beat * BEAT_MS);
-      return {
-        index, pattern, section: spec.section, demonstration, startMs, answerMs, endMs, cuesMs, targetsMs,
-        openMs: Math.min(answerMs, targetsMs[0] - HIT_WINDOW_MS),
-        closeMs: targetsMs[targetsMs.length - 1] + HIT_WINDOW_MS,
-      };
+    if (pattern === 'echo' || pattern === 'relay') {
+      const turns = pattern === 'echo' ? [replyTurn(pattern, spec, measure)]
+        : spec.rounds.map((round, offset) => replyTurn(pattern, round, measure + offset));
+      measure += pattern === 'echo' ? 2 : turns.length;
+      return { index, pattern, section: spec.section, startMs, endMs: measure * BAR_MS, turns };
     }
+    measure += 1;
+    const endMs = measure * BAR_MS;
     const secondCueMs = startMs + BEAT_MS * (pattern === 'A' ? 1 : 1.5);
     const targetMs = secondCueMs + BEAT_MS;
-    return {
-      index, pattern, section: pattern === 'A' ? 'foundation' : 'syncopated', demonstration, startMs, endMs,
+    const turn: SingleTurn = {
+      pattern, demonstration: spec.demonstration ?? false, startMs, endMs,
       answerMs: targetMs, cuesMs: [startMs, secondCueMs], targetsMs: [targetMs],
       openMs: secondCueMs, closeMs: targetMs + BEAT_MS / 2,
     };
+    return { index, pattern, section: pattern === 'A' ? 'foundation' : 'syncopated', startMs, endMs, turns: [turn] };
   });
   return { phrases, durationMs: measure * BAR_MS };
 }
 
-function practiceGroup(pattern: 'A' | 'B'): PhraseSpec[] {
+function practiceGroup(pattern: 'A' | 'B'): SingleSpec[] {
   return Array.from({ length: 4 }, (_, index) => ({ pattern, demonstration: index === 0 }));
 }
 
@@ -81,26 +114,58 @@ export const PRACTICE_ECHO = compileChart([0, 3, 5, 6].flatMap((index): PhraseSp
   { pattern: 'echo', beats: echoPatterns[index], section: 'transition' },
 ]));
 
-export const CHALLENGE = compileChart([
-  ...Array.from({ length: 4 }, () => ({ pattern: 'A' as const })),
-  ...Array.from({ length: 4 }, () => ({ pattern: 'B' as const })),
-  ...echoPatterns.map((beats, index): PhraseSpec => ({
-    pattern: 'echo', beats, section: index < 2 ? 'transition' : index < 6 ? 'climax' : 'finale',
+const closePair = [0, 0.5] as const;
+const sprungPair = [0, 0.75] as const;
+const easyGaps = [1, 1, 2, 2, 1, 2, 1, 2] as const;
+const singleOpening = [
+  ...basics.map(({ pattern }): PhraseSpec => ({ pattern })),
+  ...halfBeats.map(({ pattern }): PhraseSpec => ({ pattern })),
+];
+
+export const PRACTICE_RELAY = compileChart([closePair, sprungPair].map((beats) => ({
+  pattern: 'relay', section: 'transition', rounds: [{ beats, demonstration: true }, { beats }],
+})));
+
+export const PRACTICE_EASY_ECHO = compileChart([1, 2].flatMap((gap): PhraseSpec[] => [
+  { pattern: 'echo', section: 'transition', beats: [0, gap], demonstration: true },
+  { pattern: 'echo', section: 'transition', beats: [0, gap] },
+]));
+
+export const EASY_CHALLENGE = compileChart([
+  ...singleOpening,
+  ...easyGaps.map((gap, index): PhraseSpec => ({
+    pattern: 'echo', beats: [0, gap], section: index < 2 ? 'transition' : index < 6 ? 'climax' : 'finale',
   })),
+]);
+
+export const CHALLENGE = compileChart([
+  ...singleOpening,
+  { pattern: 'echo', beats: echoPatterns[0], section: 'transition', guided: true },
+  { pattern: 'echo', beats: closePair, section: 'transition', guided: true },
+  { pattern: 'echo', beats: echoPatterns[2], section: 'climax', guided: true },
+  { pattern: 'relay', section: 'climax', rounds: [{ beats: closePair, demonstration: true }, { beats: closePair, guided: true }] },
+  { pattern: 'echo', beats: echoPatterns[5], section: 'climax', guided: true },
+  { pattern: 'relay', section: 'climax', rounds: [{ beats: sprungPair }, { beats: [0] }] },
+  { pattern: 'echo', beats: echoPatterns[6], section: 'finale' },
+  { pattern: 'relay', section: 'finale', rounds: [{ beats: sprungPair }, { beats: closePair }] },
 ]);
 
 export function phraseAt(chart: Chart, timeMs: number): Phrase | null {
   return chart.phrases.find((phrase) => timeMs >= phrase.startMs && timeMs < phrase.endMs) ?? null;
 }
 
-export function echoHandoffMs(phrase: Phrase): number {
-  return phrase.answerMs - BEAT_MS;
+export function turnAt(phrase: Phrase, timeMs: number): Turn | undefined {
+  return phrase.turns.find((turn) => timeMs >= turn.startMs && timeMs < turn.endMs);
+}
+
+export function isReply(turn: Turn): turn is ReplyTurn {
+  return turn.pattern === 'echo' || turn.pattern === 'relay';
 }
 
 export type Verdict = 'hit' | 'early' | 'late' | 'miss' | 'extra';
 export type PressVerdict = Exclude<Verdict, 'miss'>;
 
-export interface EchoOutcome {
+export interface ReplyOutcome {
   missedIndices: readonly number[];
   extraCount: number;
 }
@@ -109,10 +174,11 @@ export interface Decision {
   phrase: Phrase;
   verdict: Verdict;
   errorMs: number | null;
-  echo?: EchoOutcome;
+  replies?: readonly ReplyOutcome[];
 }
 
 interface PressDecision extends Decision {
+  turn: Turn;
   verdict: PressVerdict;
   targetIndex?: number;
 }
@@ -121,7 +187,7 @@ export type VerdictCounts = Record<Verdict, number>;
 
 export function summarize(decisions: readonly (Decision | null)[]) {
   const total: VerdictCounts = { hit: 0, early: 0, late: 0, miss: 0, extra: 0 };
-  const patterns: Record<Pattern, VerdictCounts> = { A: { ...total }, B: { ...total }, echo: { ...total } };
+  const patterns: Record<Pattern, VerdictCounts> = { A: { ...total }, B: { ...total }, echo: { ...total }, relay: { ...total } };
   for (const decision of decisions) {
     if (!decision) continue;
     total[decision.verdict] += 1;
@@ -136,9 +202,9 @@ export function phraseCount(counts: VerdictCounts): number {
 
 export function reviewPattern(patterns: Record<Pattern, VerdictCounts>): Pattern {
   // Ties favor the patterns with more varied timing.
-  let chosen: Pattern = 'echo';
+  let chosen: Pattern = 'relay';
   let worst = -1;
-  for (const pattern of ['echo', 'B', 'A'] as const) {
+  for (const pattern of ['relay', 'echo', 'B', 'A'] as const) {
     const attempts = phraseCount(patterns[pattern]);
     const errorRate = attempts ? 1 - patterns[pattern].hit / attempts : -1;
     if (errorRate <= worst) continue;
@@ -148,56 +214,80 @@ export function reviewPattern(patterns: Record<Pattern, VerdictCounts>): Pattern
   return chosen;
 }
 
+interface ReplyAttempt {
+  matched: Set<number>;
+  extraCount: number;
+}
+
 export class Judge {
   readonly chart: Chart;
   readonly decisions: (Decision | null)[];
   private readonly offsetMs: number;
-  private readonly matched: Set<number>[];
-  private readonly extraCounts: number[];
+  private readonly attempts = new Map<ReplyTurn, ReplyAttempt>();
   private nextClose = 0;
 
   constructor(chart: Chart, offsetMs = 0) {
     this.chart = chart;
     this.offsetMs = offsetMs;
     this.decisions = chart.phrases.map(() => null);
-    this.matched = chart.phrases.map(() => new Set<number>());
-    this.extraCounts = chart.phrases.map(() => 0);
+    for (const { turns } of chart.phrases) {
+      for (const turn of turns) {
+        if (isReply(turn) && !turn.demonstration) this.attempts.set(turn, { matched: new Set(), extraCount: 0 });
+      }
+    }
   }
 
   get hits(): number {
     return this.decisions.filter((decision) => decision?.verdict === 'hit').length;
   }
 
-  beforeAnswer(songMs: number): Phrase | null {
+  replyNote(turn: ReplyTurn, index: number, songMs: number): 'hit' | 'miss' | null {
+    const attempt = this.attempts.get(turn);
+    if (!attempt) return null;
+    if (attempt.matched.has(index)) return 'hit';
+    // Give a delayed key event the same grace as the phrase judgement.
+    const closes = turn.targetsMs[index] + HIT_WINDOW_MS + MISS_GRACE_MS;
+    return songMs - this.offsetMs >= closes ? 'miss' : null;
+  }
+
+  beforeAnswer(songMs: number): Turn | null {
     const correctedMs = songMs - this.offsetMs;
     const phrase = phraseAt(this.chart, correctedMs);
-    return phrase && !phrase.demonstration && !this.decisions[phrase.index] && correctedMs < phrase.openMs ? phrase : null;
+    if (!phrase || this.decisions[phrase.index]) return null;
+    const turn = turnAt(phrase, correctedMs);
+    return turn && !turn.demonstration && correctedMs < turn.openMs ? turn : null;
   }
 
   tap(songMs: number): PressDecision | null {
     const correctedMs = songMs - this.offsetMs;
-    // Search the scoring windows, including the part of a downbeat window in the listen bar.
-    const phrase = this.chart.phrases.find(({ index, demonstration, openMs, closeMs }) =>
-      !demonstration && !this.decisions[index] && correctedMs >= openMs && correctedMs <= closeMs);
-    if (!phrase) return null;
+    for (const phrase of this.chart.phrases) {
+      if (this.decisions[phrase.index]) continue;
+      // A downbeat window may start before the handover, even with calibration applied.
+      const turn = phrase.turns.find(({ demonstration, openMs, closeMs }) =>
+        !demonstration && correctedMs >= openMs && correctedMs <= closeMs);
+      if (turn) return this.recordTap(phrase, turn, correctedMs);
+    }
+    return null;
+  }
 
-    if (phrase.pattern === 'echo') {
-      const note = phrase.targetsMs.findIndex((target) =>
+  private recordTap(phrase: Phrase, turn: Turn, correctedMs: number): PressDecision {
+    if (isReply(turn)) {
+      const attempt = this.attempts.get(turn)!;
+      const note = turn.targetsMs.findIndex((target) =>
         correctedMs >= target - HIT_WINDOW_MS && correctedMs <= target + HIT_WINDOW_MS);
-      const matched = this.matched[phrase.index];
-      if (note >= 0 && !matched.has(note)) {
-        matched.add(note);
-        return { phrase, verdict: 'hit', targetIndex: note, errorMs: correctedMs - phrase.targetsMs[note] };
+      if (note >= 0 && !attempt.matched.has(note)) {
+        attempt.matched.add(note);
+        return { phrase, turn, verdict: 'hit', targetIndex: note, errorMs: correctedMs - turn.targetsMs[note] };
       }
-      this.extraCounts[phrase.index] += 1;
-      return { phrase, verdict: 'extra', errorMs: null };
+      attempt.extraCount += 1;
+      return { phrase, turn, verdict: 'extra', errorMs: null };
     }
 
-    const target = phrase.targetsMs[0];
+    const target = turn.targetsMs[0];
     let verdict: PressVerdict = 'hit';
     if (correctedMs < target - HIT_WINDOW_MS) verdict = 'early';
     if (correctedMs > target + HIT_WINDOW_MS) verdict = 'late';
-    const decision = { phrase, verdict, errorMs: correctedMs - target };
+    const decision = { phrase, turn, verdict, errorMs: correctedMs - target };
     this.decisions[phrase.index] = decision;
     return decision;
   }
@@ -207,17 +297,19 @@ export class Judge {
     const finished: Decision[] = [];
     while (this.nextClose < this.chart.phrases.length) {
       const phrase = this.chart.phrases[this.nextClose];
-      if (correctedMs < phrase.closeMs + MISS_GRACE_MS) break;
+      if (correctedMs < phrase.turns.at(-1)!.closeMs + MISS_GRACE_MS) break;
       this.nextClose += 1;
-      if (phrase.demonstration || this.decisions[phrase.index]) continue;
+      const scored = phrase.turns.filter((turn) => !turn.demonstration);
+      if (scored.length === 0 || this.decisions[phrase.index]) continue;
       const decision: Decision = { phrase, verdict: 'miss', errorMs: null };
-      if (phrase.pattern === 'echo') {
-        const matched = this.matched[phrase.index];
-        const missedIndices = phrase.targetsMs.flatMap((_, index) => matched.has(index) ? [] : [index]);
-        const extraCount = this.extraCounts[phrase.index];
-        decision.echo = { missedIndices, extraCount };
-        if (extraCount > 0) decision.verdict = 'extra';
-        else if (missedIndices.length === 0) decision.verdict = 'hit';
+      const replies = scored.filter(isReply).map((turn): ReplyOutcome => {
+        const { matched, extraCount } = this.attempts.get(turn)!;
+        return { missedIndices: turn.targetsMs.flatMap((_, index) => matched.has(index) ? [] : [index]), extraCount };
+      });
+      if (replies.length) {
+        decision.replies = replies;
+        if (replies.some(({ extraCount }) => extraCount > 0)) decision.verdict = 'extra';
+        else if (replies.every(({ missedIndices }) => missedIndices.length === 0)) decision.verdict = 'hit';
       }
       this.decisions[phrase.index] = decision;
       finished.push(decision);

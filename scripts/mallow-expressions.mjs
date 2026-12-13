@@ -11,11 +11,7 @@ const expressions = {
   smile: { eyes: smileEyes, nose: [1268, 154], rise: -1, tilt: -0.026, ears: [0, -2], lids: 11 },
   puzzled: { eyes: [[387, 606], [475, 597]], nose: [440, 623], rise: 0, tilt: -0.072, ears: [0, 3] },
   missed: { eyes: [[1239, 631], [1324, 643]], nose: [1287, 666], rise: 3, tilt: 0.061, ears: [4, 3] },
-  victory: { rise: -5, turn: 3, tilt: -0.045, ears: [-1, -1], gaze: [2.2, -1.6] },
-  listen: { rise: 0, turn: 1.2, tilt: -0.012, ears: [0, 0], gaze: [1.9, 0.9] },
-  'listen-twitch': { rise: 0, turn: 1.2, tilt: -0.012, ears: [1, -4], gaze: [1.9, 0.9] },
-  ready: { rise: 2, turn: 2.4, tilt: 0.029, ears: [1, 0], gaze: [1.3, 2.4] },
-  'tap-smile': { eyes: smileEyes, rise: 0, tilt: -0.012, ears: [0, -3], lids: 10, blend: 0.72 },
+  'tap-smile': { eyes: smileEyes, nose: [1268, 154], rise: 0, tilt: -0.012, ears: [0, -3], lids: 12 },
   'tap-extra': { rise: 0, tilt: 0.011, ears: [3, 3], gaze: [0.8, 0.7] },
 };
 

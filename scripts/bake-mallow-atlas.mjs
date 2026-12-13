@@ -1,8 +1,12 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ease, expressionClips, expressionLevels, expressionTile, mallowAtlas, strikeFrame } from '../src/motion.ts';
+import {
+  ease, expressionClips, expressionLevels, expressionTile, mallowAtlas, poseClips, poseTile,
+  replyStrokeKinds, replyStrokeLooks, replyStrokeSteps, replyStrokeTile, strikeFrame,
+} from '../src/motion.ts';
 import { bakeExpression, readExpressionSheet } from './mallow-expressions.mjs';
+import { createPoseBaker } from './mallow-poses.mjs';
 
 const { width, height, columns, frameCount, baseFrameCount, lift, raise, press, returnFrames, poised, contact } = mallowAtlas;
 const pixels = width * height;
@@ -308,7 +312,45 @@ for (const { mood, first, last } of expressionClips) {
     }
   }
 }
-if (frames.length !== frameCount || frames.includes(undefined)) throw new Error('Expression atlas index mismatch');
+const bakePose = createPoseBaker(sheet, idle);
+for (const { name, frames: steps } of poseClips) {
+  for (let i = 0; i <= steps; i += 1) {
+    const pose = bakePose(name, i / steps);
+    trim(pose.rgba);
+    grounded(pose.rgba, rest);
+    frames[poseTile(name, i / steps)] = pose;
+  }
+}
+
+// Spend more frames around the wrist pivot and button travel. Use the
+// tucked and extended silhouettes on either side of the crossing.
+const strokeKeys = [0, 2, 4, 6, 8, 10, 12, 13, 19, 20, 21, 22, contact];
+if (strokeKeys.length !== replyStrokeSteps + 1) throw new Error('Unexpected reply frame count');
+for (const kind of replyStrokeKinds) {
+  for (let step = 1; step < replyStrokeSteps; step += 1) {
+    const progress = step / replyStrokeSteps;
+    const approved = frames[strokeKeys[step]];
+    const pose = bakePose(kind === 'relay' ? 'crouch' : 'ready', 1, approved, 1 - ease(progress / .75));
+    for (const look of replyStrokeLooks) {
+      const mood = look === 'hit' ? 'tap-smile' : 'tap-extra';
+      const rgba = look === 'body' ? pose.rgba : bakeExpression(sheet, pose, mood, look === 'hit' ? expressionLevels : 1);
+      trim(rgba);
+      grounded(rgba, rest);
+      frames[replyStrokeTile(kind, progress, look)] = { rgba };
+    }
+  }
+}
+
+if (frames.length !== frameCount || frames.includes(undefined)) throw new Error('Mallow atlas index mismatch');
+for (const [index, { rgba }] of frames.entries()) {
+  for (let y = 107; y < height; y += 1) {
+    const from = (y * width + 40) * 4;
+    const to = (y * width + 58) * 4;
+    if (!rgba.subarray(from, to).equals(rest.subarray(from, to))) {
+      throw new Error(`The planted paw moved in frame ${index}.`);
+    }
+  }
+}
 const atlasWidth = width * columns;
 const atlasHeight = height * Math.ceil(frameCount / columns);
 const atlas = Buffer.alloc(atlasWidth * atlasHeight * 4);

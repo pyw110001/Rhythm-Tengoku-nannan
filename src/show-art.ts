@@ -1,4 +1,4 @@
-import { CanvasTexture, NearestFilter } from 'three';
+import { CanvasTexture, NearestFilter, SRGBColorSpace } from 'three';
 
 export const workshopLighting = `
   uniform float tablePool;
@@ -6,6 +6,8 @@ export const workshopLighting = `
   uniform float jarTime;
   uniform float shelfSway;
   uniform float missLight;
+  uniform float handoff;
+  uniform float windowWash;
 
   vec3 lightWorkshop(vec3 room, vec2 art) {
     if (tablePool + jarLight + shelfSway + missLight <= 0.0) return room;
@@ -14,6 +16,15 @@ export const workshopLighting = `
     vec2 pool = (p - vec2(1264.0 - 145.0 * tablePool, 749.0)) / vec2(140.0 + 390.0 * tablePool, 45.0);
     float warmth = (1.0 - smoothstep(0.12, 1.0, length(pool))) * desk * tablePool;
     room += vec3(0.24, 0.082, 0.021) * warmth;
+    vec2 spill = (p - vec2(943.0 + (p.y - 737.0) * 1.8, 742.0)) / vec2(265.0, 19.0);
+    float reflection = (1.0 - smoothstep(0.14, 1.0, length(spill))) * windowWash * desk;
+    room += vec3(0.26, 0.103, 0.032) * reflection;
+    if (handoff >= 0.0) {
+      vec2 shine = (p - vec2(mix(1078.0, 847.0, handoff), 741.0)) / vec2(76.0, 9.5);
+      float band = (1.0 - smoothstep(0.08, 1.0, length(shine))) * smoothstep(0.0, 0.15, handoff)
+        * (1.0 - smoothstep(0.65, 1.0, handoff));
+      room += vec3(0.47, 0.22, 0.058) * band;
+    }
 
     vec2 contactShade = (p - vec2(848.0, 714.0)) / vec2(146.0, 73.0);
     room *= 1.0 - 0.31 * missLight * (1.0 - smoothstep(0.14, 1.0, length(contactShade)));
@@ -40,6 +51,18 @@ export const workshopLighting = `
     }
     float jarReflection = (1.0 - smoothstep(0.15, 1.0, length((p - vec2(67.0, 436.0)) / vec2(59.0, 12.0))));
     room += vec3(0.10, 0.036, 0.008) * jarReflection * jarLight;
+    if (p.x > 1000.0 && p.x < 1530.0 && p.y > 289.0 && p.y < 650.0 && jarLight > 0.0) {
+      // A handful of pixel-sized motes rise at the edge of the shade.
+      for (int i = 0; i < 9; i++) {
+        float id = float(i);
+        float t = fract(jarTime * 0.00018 + id * 0.313);
+        float x = 1265.0 + (mod(id, 2.0) * 2.0 - 1.0) * (129.0 + mod(id * 51.0, 80.0));
+        vec2 delta = abs(p - vec2(x + 23.0 * sin(6.283 * t + id), 644.0 - 335.0 * t));
+        float fade = sin(3.14159 * t);
+        float point = step(max(delta.x, delta.y), 3.2) + 0.1 * max(0.0, 1.0 - length(delta) / 14.0);
+        room += vec3(0.78, 0.38, 0.117) * point * fade * jarLight;
+      }
+    }
     return room;
   }
 `;
@@ -47,6 +70,7 @@ export const workshopLighting = `
 export const windowShowFragment = `
   uniform sampler2D stillRoom;
   uniform sampler2D instruments;
+  uniform sampler2D scenery;
   uniform float glassLight;
   uniform float goldLight;
   uniform float purpleLight;
@@ -57,6 +81,10 @@ export const windowShowFragment = `
   uniform float curtain;
   uniform float motion;
   uniform float slowTime;
+  uniform float cloud;
+  uniform float smoke;
+  uniform float lantern;
+  uniform float comet;
   varying vec2 point;
 
   float band(float value, float start, float end) {
@@ -81,6 +109,12 @@ export const windowShowFragment = `
   float fleck(vec2 p, vec2 centre, float size) {
     vec2 d = abs(p - centre);
     return step(d.x + d.y * 1.4, size);
+  }
+
+  vec4 sceneryTile(vec2 p, vec2 origin, vec2 size, float tile) {
+    vec2 local = (p - origin) / size;
+    if (min(local.x, local.y) < 0.0 || max(local.x, local.y) >= 1.0) return vec4(0.0);
+    return texture2D(scenery, vec2((tile + local.x) / 3.0, 1.0 - local.y));
   }
 
   vec3 paintedInstrument(vec3 color, vec2 p, vec2 origin, vec2 size, float tile, float strength, vec3 edgeColor) {
@@ -125,6 +159,41 @@ export const windowShowFragment = `
 
     if (max(panes, lightEdge) <= 0.0) discard;
     vec3 lit = mix(backdrop, backdrop * vec3(1.11, 0.81, 1.17) + vec3(0.085, 0.015, 0.094), glassLight);
+    float sky = smoothstep(0.15, 0.33, backdrop.b)
+      * smoothstep(0.07, 0.21, backdrop.b - max(backdrop.r, backdrop.g));
+    vec4 upperCloud = sceneryTile(p, vec2(452.0 + 361.0 * cloud, -21.0), vec2(317.0, 107.0), 0.0);
+    vec4 farCloud = sceneryTile(p, vec2(825.0 + 257.0 * cloud, 38.0), vec2(294.0, 92.0), 0.0);
+    float cloudLight = min(1.0, glassLight * 2.2) * sky;
+    lit = mix(lit, upperCloud.rgb, upperCloud.a * cloudLight * 0.77);
+    lit = mix(lit, farCloud.rgb, farCloud.a * cloudLight * 0.57);
+    if (sky > 0.0 && p.y < 207.0) {
+      vec2 cell = floor(p / vec2(103.0, 86.0));
+      float seed = fract(dot(cell, vec2(0.371, 0.829)));
+      vec2 centre = (cell + 0.2 + 0.6 * fract(seed * vec2(7.3, 5.7))) * vec2(103.0, 86.0);
+      vec2 offset = abs(p - centre);
+      float blink = clamp(0.52 + 0.47 * slowTime * (seed * 2.0 - 1.0), 0.0, 1.0);
+      float star = step(max(offset.x, offset.y), 3.1)
+        + step(min(offset.x, offset.y), 2.6) * step(max(offset.x, offset.y), 8.0) * step(0.79, blink);
+      lit += vec3(0.65, 0.64, 0.86) * star * blink * sky;
+      if (comet >= 0.0) {
+        vec2 head = mix(vec2(869.0, 54.0), vec2(473.0, 162.0), comet);
+        vec2 d = abs(p - head);
+        float tail = lineDistance(p, head, head + vec2(116.0, -32.0));
+        float streak = (1.0 - smoothstep(1.4, 4.4, tail)) * (1.0 - smoothstep(0.0, 116.0, d.x));
+        float core = step(min(d.x, d.y), 2.8) * step(max(d.x, d.y), 12.0);
+        float flash = max(core, streak) + .36 * (1.0 - smoothstep(0.0, 25.0, length(d)));
+        lit += vec3(1.0, .79, .41) * flash * sky * smoothstep(0.0, .17, comet) * (1.0 - smoothstep(.77, 1.0, comet));
+      }
+    }
+    if (smoke >= 0.0) {
+      vec4 plume = sceneryTile(p, vec2(1012.0 + 20.0 * smoke, 51.0 - 29.0 * smoke), vec2(91.0, 105.0), 1.0);
+      float puff = smoothstep(0.0, 0.21, smoke) * (1.0 - smoothstep(0.60, 1.0, smoke));
+      lit = mix(lit, plume.rgb, plume.a * puff * sky * min(0.8, roofLight));
+    }
+    if (lantern >= 0.0) {
+      vec4 lights = sceneryTile(p, vec2(724.0 + 359.0 * lantern, 103.0 - 11.0 * lantern), vec2(159.0, 89.0), 2.0);
+      lit = mix(lit, lights.rgb, lights.a * sky * min(0.87, roofLight));
+    }
     float gold = shaft(p, vec2(461.0, 366.0), vec2(758.0 + slowTime * 15.0, 0.0), 162.0) * goldLight;
     float violet = shaft(p, vec2(1080.0, 410.0), vec2(963.0 + slowTime * 25.0, 0.0), 149.0) * purpleLight;
     lit = mix(lit, vec3(0.93, 0.36, 0.11), gold * 0.63);
@@ -204,6 +273,50 @@ export function makeInstruments(): CanvasTexture {
   rect(43, 39, 5, 2);
 
   const texture = new CanvasTexture(ink);
+  texture.magFilter = NearestFilter;
+  texture.minFilter = NearestFilter;
+  texture.generateMipmaps = false;
+  return texture;
+}
+
+export function makeWindowScenery(): CanvasTexture {
+  const atlas = document.createElement('canvas');
+  atlas.width = 192;
+  atlas.height = 32;
+  const drawing = atlas.getContext('2d')!;
+  function rows(x: number, y: number, color: string, spans: readonly [number, number][]) {
+    drawing.fillStyle = color;
+    spans.forEach(([left, length], index) => drawing.fillRect(x + left, y + index, length, 1));
+  }
+  rows(0, 8, '#5963ac', [
+    [17, 8], [15, 13], [13, 20], [12, 32], [8, 39], [5, 47], [1, 61], [0, 63],
+    [0, 62], [3, 59], [6, 50], [11, 40], [18, 24], [25, 13],
+  ]);
+  rows(0, 9, '#8490c4', [[18, 8], [16, 13], [13, 23], [12, 32], [7, 37], [6, 29], [15, 15]]);
+  rows(0, 17, '#6872b6', [[7, 51], [9, 49], [12, 42], [15, 32], [21, 21]]);
+  rows(0, 24, '#5b69b0', [[31, 18], [27, 27], [26, 30], [33, 16]]);
+
+  rows(64, 4, '#737eaf', [
+    [33, 8], [29, 15], [27, 20], [27, 21], [29, 18], [30, 11], [25, 12],
+    [22, 13], [19, 13], [18, 13], [21, 9], [23, 9], [25, 8], [23, 6],
+    [19, 10], [16, 10], [15, 11], [16, 8], [19, 6], [20, 7], [21, 6],
+    [19, 7], [17, 7], [17, 5], [18, 4], [19, 3],
+  ]);
+  rows(64, 5, '#929bc3', [[34, 7], [30, 11], [29, 13], [32, 10]]);
+  rows(64, 12, '#8b96bc', [[22, 7], [20, 9], [20, 8]]);
+  rows(64, 20, '#8790b3', [[17, 6], [16, 7], [17, 5]]);
+
+  function paperLantern(x: number, y: number) {
+    rows(x, y, '#362a48', [[4, 1], [4, 1], [2, 5], [1, 7], [0, 9], [0, 9], [0, 9],
+      [1, 7], [2, 5], [4, 1], [3, 2], [3, 1]]);
+    rows(x, y + 3, '#aa664b', [[2, 5], [1, 7], [1, 7], [1, 7], [2, 5]]);
+    rows(x, y + 4, '#e2a36d', [[3, 3], [2, 4], [2, 4], [3, 2]]);
+  }
+  paperLantern(144, 15);
+  paperLantern(162, 10);
+
+  const texture = new CanvasTexture(atlas);
+  texture.colorSpace = SRGBColorSpace;
   texture.magFilter = NearestFilter;
   texture.minFilter = NearestFilter;
   texture.generateMipmaps = false;

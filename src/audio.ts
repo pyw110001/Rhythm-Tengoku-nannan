@@ -1,4 +1,4 @@
-import { BEAT_MS, CALIBRATION_BEATS, CHALLENGE, COUNT_IN_BEATS, MISS_GRACE_MS, echoHandoffMs, songTimeMs } from './rhythm.ts';
+import { BEAT_MS, CALIBRATION_BEATS, CHALLENGE, COUNT_IN_BEATS, MISS_GRACE_MS, isReply, songTimeMs } from './rhythm.ts';
 import type { Chart, OutputAnchor } from './rhythm.ts';
 import { renderMusic, renderSound } from './sound.ts';
 import type { Sound } from './sound.ts';
@@ -9,7 +9,9 @@ interface Playback {
   sources: Set<AudioBufferSourceNode>;
 }
 
-const soundNames: Sound[] = ['cue-low', 'cue-high', 'wood', 'handoff', 'downbeat', 'tap', 'echo-extra', 'lamp', 'wrong', 'count'];
+const soundNames: Sound[] = [
+  'cue-low', 'cue-high', 'wood', 'handoff', 'clasp', 'downbeat', 'tap', 'echo-extra', 'lamp', 'wrong', 'count',
+];
 const prepareSeconds = 0.14;
 const challengeMusicUrl = `${import.meta.env.BASE_URL}audio/the-show-must-be-go.mp3`;
 const challengeVolume = 0.54;
@@ -72,20 +74,20 @@ export class WorkshopAudio {
       if (recording) this.duckForCue(accompaniment.gain, at, start);
       this.scheduleSound(playback, sound, at);
     };
-    for (const phrase of chart.phrases) {
-      const echo = phrase.pattern === 'echo';
-      phrase.cuesMs.forEach((at, index) => {
-        cue(echo ? 'wood' : index === 0 ? 'cue-low' : 'cue-high', at);
-      });
-      if (echo) {
-        cue('handoff', echoHandoffMs(phrase));
-        cue('downbeat', phrase.answerMs);
+    for (const { turns } of chart.phrases) {
+      for (const turn of turns) {
+        const reply = isReply(turn);
+        turn.cuesMs.forEach((at, index) => cue(reply ? 'wood' : index === 0 ? 'cue-low' : 'cue-high', at));
+        if (reply) {
+          cue(turn.pattern === 'relay' ? 'clasp' : 'handoff', turn.handoffMs);
+          cue('downbeat', turn.targetsMs[0]);
+        }
+        if (!turn.demonstration) continue;
+        for (const target of turn.targetsMs) {
+          this.scheduleSound(playback, reply ? 'tap' : 'lamp', start + target / 1000);
+        }
+        if (reply && !recording) this.scheduleSound(playback, 'lamp', start + (turn.closeMs + MISS_GRACE_MS) / 1000);
       }
-      if (!phrase.demonstration) continue;
-      for (const target of phrase.targetsMs) {
-        this.scheduleSound(playback, echo ? 'tap' : 'lamp', start + target / 1000);
-      }
-      if (echo) this.scheduleSound(playback, 'lamp', start + (phrase.closeMs + MISS_GRACE_MS) / 1000);
     }
   }
 

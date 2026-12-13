@@ -3,7 +3,7 @@ import {
   PlaneGeometry, Scene, ShaderMaterial, SRGBColorSpace, TextureLoader, Vector2, WebGLRenderer,
 } from 'three';
 import { MallowSprite } from './mallow.ts';
-import { makeInstruments, windowShowFragment, workshopLighting } from './show-art.ts';
+import { makeInstruments, makeWindowScenery, windowShowFragment, workshopLighting } from './show-art.ts';
 import type { ShowFrame } from './show.ts';
 
 const width = 640;
@@ -39,7 +39,7 @@ export interface Frame {
   cueOne: number;
   cueTwo: number;
   echoCue: boolean;
-  guide: number;
+  waitCue: boolean;
   sparkMs: number | null;
   missLight: number;
   windows: readonly number[];
@@ -62,7 +62,8 @@ const roomFragment = `
   uniform float lamp;
   uniform float press;
   uniform float touch;
-  uniform float guide;
+  uniform float vine;
+  uniform float spool;
   varying vec2 point;
   ${workshopLighting}
   void main() {
@@ -70,18 +71,26 @@ const roomFragment = `
     float button = step(755.0, art.x) * step(art.x, 932.0)
       * step(650.0, art.y) * step(art.y, 725.0);
     float sourceY = mix(art.y, 725.0 + (art.y - 725.0) / (1.0 - press * 0.16), button);
-    vec2 sampleAt = vec2(point.x, 1.0 - sourceY / 941.0);
+    float leafMask = smoothstep(194.0, 222.0, art.x) * (1.0 - smoothstep(293.0, 329.0, art.x))
+      * smoothstep(105.0, 220.0, art.y) * (1.0 - smoothstep(330.0, 367.0, art.y));
+    float leafShift = floor(vine * leafMask * 9.0 + 0.5);
+    vec2 sampleAt = vec2((art.x - leafShift) / 1672.0, 1.0 - sourceY / 941.0);
     vec3 dim = texture2D(stillRoom, sampleAt).rgb;
     vec3 bright = texture2D(brightRoom, sampleAt).rgb;
     float shade = smoothstep(900.0, 1140.0, art.x) * smoothstep(302.0, 393.0, art.y);
     float bench = smoothstep(680.0, 970.0, art.x) * smoothstep(622.0, 707.0, art.y);
     vec3 room = mix(dim, bright, lamp * max(shade, bench));
+    if (spool > 0.0 && art.x > 1518.0 && art.x < 1597.0 && art.y > 625.0 && art.y < 693.0) {
+      float sampleX = 1523.0 + mod(art.x - 1523.0 + spool * 36.0, 67.0);
+      vec3 thread = texture2D(stillRoom, vec2(sampleX / 1672.0, sampleAt.y)).rgb;
+      float fabric = smoothstep(1518.0, 1530.0, art.x) * (1.0 - smoothstep(1587.0, 1597.0, art.x))
+        * smoothstep(625.0, 634.0, art.y) * (1.0 - smoothstep(688.0, 693.0, art.y));
+      room = mix(room, thread, fabric * smoothstep(0.0, 0.16, spool) * 0.82);
+    }
     room = lightWorkshop(room, art);
     float contactLight = 1.0 - smoothstep(0.12, 1.0, length((art - vec2(846.0, 688.0)) / vec2(86.0, 36.0)));
     room = mix(room, vec3(1.0, 0.66, 0.27), contactLight * touch * 0.23);
-    float ring = abs(length((art - vec2(845.0, 682.0)) / vec2(55.0, 12.0)) - 1.0);
-    float rim = (1.0 - smoothstep(0.06, 0.26, ring)) * guide;
-    gl_FragColor = vec4(mix(room, vec3(1.0, 0.73, 0.29), rim * 0.64), 1.0);
+    gl_FragColor = vec4(room, 1.0);
     #include <colorspace_fragment>
   }
 `;
@@ -90,12 +99,14 @@ const glowFragment = `
   uniform vec3 glowColor;
   uniform float strength;
   uniform float core;
+  uniform float hollow;
   varying vec2 point;
   void main() {
     vec2 p = (floor(point * 36.0) + 0.5) / 36.0 - 0.5;
     float d = max(max(abs(p.x), abs(p.y)), (abs(p.x) + abs(p.y)) * 0.7071);
-    float haze = pow(max(0.0, 1.0 - d * 2.0), 2.0);
+    float haze = pow(max(0.0, 1.0 - d * 2.0), 2.0) * (1.0 - 0.94 * hollow);
     float bead = (1.0 - smoothstep(0.222, 0.274, d)) * core;
+    bead *= mix(1.0, smoothstep(0.161, 0.195, d), hollow);
     gl_FragColor = vec4(glowColor, strength * max(haze, bead));
     #include <colorspace_fragment>
   }
@@ -140,13 +151,15 @@ export class WorkshopStage {
   private readonly square = new PlaneGeometry(1, 1);
   private readonly room = material(roomFragment, {
     stillRoom: { value: null }, brightRoom: { value: null },
-    lamp: { value: 0 }, press: { value: 0 }, touch: { value: 0 }, guide: { value: 0 },
-    tablePool: { value: 0 }, jarLight: { value: 0 }, jarTime: { value: 0 }, shelfSway: { value: 0 }, missLight: { value: 0 },
+    lamp: { value: 0 }, press: { value: 0 }, touch: { value: 0 },
+    tablePool: { value: 0 }, jarLight: { value: 0 }, jarTime: { value: 0 }, shelfSway: { value: 0 },
+    missLight: { value: 0 }, handoff: { value: -1 }, vine: { value: 0 }, spool: { value: 0 }, windowWash: { value: 0 },
   });
   private readonly showLighting = material(windowShowFragment, {
-    stillRoom: { value: null }, instruments: { value: makeInstruments() }, glassLight: { value: 0 },
+    stillRoom: { value: null }, instruments: { value: makeInstruments() }, scenery: { value: makeWindowScenery() }, glassLight: { value: 0 },
     goldLight: { value: 0 }, purpleLight: { value: 0 }, trumpet: { value: 0 }, clarinet: { value: 0 }, roofLight: { value: 0 },
     sweep: { value: -1 }, curtain: { value: -1 }, motion: { value: 0 }, slowTime: { value: 0 },
+    cloud: { value: 0 }, smoke: { value: -1 }, lantern: { value: -1 }, comet: { value: -1 },
   }, true);
   private readonly showPlane: Mesh<PlaneGeometry, ShaderMaterial>;
   private readonly mallow: MallowSprite;
@@ -202,6 +215,7 @@ export class WorkshopStage {
     this.room.uniforms.brightRoom.value = lamp;
     this.showLighting.uniforms.stillRoom.value = workshop;
     this.renderer.initTexture(this.showLighting.uniforms.instruments.value);
+    this.renderer.initTexture(this.showLighting.uniforms.scenery.value);
     this.mallow.load(character);
     await this.renderer.compileAsync(this.scene, this.camera);
   }
@@ -210,13 +224,13 @@ export class WorkshopStage {
     this.room.uniforms.lamp.value = frame.lamp;
     this.room.uniforms.press.value = frame.press;
     this.room.uniforms.touch.value = frame.touch;
-    this.room.uniforms.guide.value = frame.guide;
     this.room.uniforms.missLight.value = frame.missLight;
     this.drawShow(frame.show, frame.reducedMotion);
     this.mallow.update(frame.poseFrame, frame.lamp);
     this.updateCue(this.cues[0], frame.cueOne);
     this.updateCue(this.cues[1], frame.cueTwo);
     this.cues[1].material.uniforms.glowColor.value = frame.echoCue ? answerCue : highCue;
+    this.cues[1].material.uniforms.hollow.value = frame.waitCue ? 1 : 0;
 
     const curtain = frame.show?.curtain ?? -1;
     const allLit = curtain >= 0 && frame.windows.every((level) => level > 0);
@@ -244,6 +258,10 @@ export class WorkshopStage {
     this.room.uniforms.jarLight.value = show?.jar ?? 0;
     this.room.uniforms.jarTime.value = reducedMotion ? 0 : show?.timeMs ?? 0;
     this.room.uniforms.shelfSway.value = show?.shelf ?? 0;
+    this.room.uniforms.handoff.value = show?.handoff ?? -1;
+    this.room.uniforms.vine.value = show?.vine ?? 0;
+    this.room.uniforms.spool.value = show?.spool ?? 0;
+    this.room.uniforms.windowWash.value = show?.windowWash ?? 0;
     this.showPlane.visible = show !== null && show.glass > 0;
     if (!show || !this.showPlane.visible) return;
 
@@ -258,6 +276,10 @@ export class WorkshopStage {
     uniform.curtain.value = show.curtain;
     uniform.motion.value = show.motion;
     uniform.slowTime.value = Math.sin(show.timeMs / 480) * show.motion;
+    uniform.cloud.value = show.cloud;
+    uniform.smoke.value = show.smoke;
+    uniform.lantern.value = show.lantern;
+    uniform.comet.value = show.comet;
   }
 
   private updateCue(mesh: Mesh<PlaneGeometry, ShaderMaterial>, strength: number) {
@@ -266,17 +288,17 @@ export class WorkshopStage {
   }
 
   private drawSparks(elapsedMs: number | null) {
-    const visible = elapsedMs !== null && elapsedMs >= 0 && elapsedMs < 166;
-    const progress = (elapsedMs ?? 0) / 166;
+    const visible = elapsedMs !== null && elapsedMs >= 0 && elapsedMs < 214;
+    const progress = (elapsedMs ?? 0) / 214;
     for (let i = 0; i < this.sparks.length; i += 1) {
       const spark = this.sparks[i];
       spark.visible = visible;
       if (!visible) continue;
       const [dx, dy, scale] = sparkPaths[i];
-      const travel = 0.48 + progress * 0.84;
-      const size = Math.max(3, scale - progress * 2.5);
+      const travel = 0.84 + (1 - (1 - progress) ** 2) * 1.44;
+      const size = Math.max(3, scale * 1.69 - progress * 5);
       const x = 846 + dx * travel;
-      const y = 680 + dy * travel + progress ** 2 * 12;
+      const y = 680 + dy * travel + progress ** 2 * 24;
       this.placeArt(spark, x, y, size, size);
       spark.material.opacity = Math.min(1, (1 - progress) * 1.9);
     }
@@ -284,7 +306,7 @@ export class WorkshopStage {
 
   private glow(x: number, y: number, w: number, h: number, color: string, core: number, strength: number, order: number) {
     const shader = material(glowFragment, {
-      glowColor: { value: new Color(color) }, strength: { value: strength }, core: { value: core },
+      glowColor: { value: new Color(color) }, strength: { value: strength }, core: { value: core }, hollow: { value: 0 },
     }, true);
     return this.artPlane(shader, x - w / 2, y - h / 2, w, h, order);
   }

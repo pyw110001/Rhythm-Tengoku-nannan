@@ -1,7 +1,7 @@
-import { BEAT_MS, echoHandoffMs } from './rhythm.ts';
+import { BEAT_MS, isReply } from './rhythm.ts';
 import type { Chart, Phrase } from './rhythm.ts';
 
-export type Sound = 'cue-low' | 'cue-high' | 'wood' | 'handoff' | 'downbeat' | 'tap' | 'echo-extra' | 'lamp' | 'wrong' | 'count';
+export type Sound = 'cue-low' | 'cue-high' | 'wood' | 'handoff' | 'clasp' | 'downbeat' | 'tap' | 'echo-extra' | 'lamp' | 'wrong' | 'count';
 
 const TAU = Math.PI * 2;
 const frequency = (note: number) => 440 * 2 ** ((note - 69) / 12);
@@ -78,10 +78,11 @@ export function renderMusic(context: AudioContext, chart: Chart): AudioBuffer {
     const melody = answerPhrases[harmony];
     const closing = index === chart.phrases.length - 1;
 
-    if (phrase.pattern === 'echo') {
-      const { answerMs } = phrase;
+    const turn = phrase.turns[0];
+    if (turn.pattern === 'echo') {
+      const { answerMs } = turn;
       const full = inVariation(phrase);
-      const lastTap = phrase.targetsMs[phrase.targetsMs.length - 1];
+      const lastTap = turn.targetsMs[turn.targetsMs.length - 1];
       for (const at of [offset, answerMs]) {
         keys.forEach((key, i) => note(at + BEAT_MS * 0.23 + i * 11, key, BEAT_MS * 3.2, 0.027, (i - 1.5) * 0.18));
         note(at, root, BEAT_MS * 1.68, full ? 0.088 : 0.076, 0, true);
@@ -111,6 +112,14 @@ export function renderMusic(context: AudioContext, chart: Chart): AudioBuffer {
         const [first, second] = answerPhrases[(harmony + 1) % chords.length];
         note(answerMs + BEAT_MS * 3.05, first, BEAT_MS * 0.38, 0.061, -0.13);
         note(answerMs + BEAT_MS * 3.52, second, BEAT_MS * 0.44, 0.07, 0.12);
+      }
+    } else if (turn.pattern === 'relay') {
+      for (const reply of phrase.turns) {
+        const at = reply.startMs;
+        note(at, root, BEAT_MS * 1.5, 0.068, 0, true);
+        keys.forEach((key, i) => note(at + BEAT_MS * 0.17 + i * 12, key, BEAT_MS * 3.5, 0.018, (i - 1.5) * 0.18));
+        const after = reply.targetsMs.at(-1)! + BEAT_MS * 0.65;
+        if (!closing || reply !== phrase.turns.at(-1)) note(after, melody[1], BEAT_MS * 0.36, 0.043, 0.22);
       }
     } else {
       keys.forEach((key, i) => {
@@ -144,7 +153,8 @@ export function renderMusic(context: AudioContext, chart: Chart): AudioBuffer {
     const depth = 1 - 10 ** (-6 / 20);
     for (const phrase of chart.phrases) {
       if (!inVariation(phrase)) continue;
-      for (const cue of [...phrase.cuesMs, echoHandoffMs(phrase), phrase.answerMs]) {
+      const cues = phrase.turns.filter(isReply).flatMap((turn) => [...turn.cuesMs, turn.handoffMs, turn.targetsMs[0]]);
+      for (const cue of cues) {
         const from = Math.max(0, Math.floor((cue - 40) * rate / 1000));
         const to = Math.min(length, Math.ceil((cue + 140) * rate / 1000));
         for (let i = from; i < to; i += 1) {
@@ -168,9 +178,9 @@ export function renderMusic(context: AudioContext, chart: Chart): AudioBuffer {
     left[i] = (left[i] + 0.12 * right[i - echo]) * release;
     right[i] = (right[i] + 0.1 * left[i - echo]) * release;
   }
-  for (const phrase of chart.phrases) {
-    if (phrase.pattern === 'echo') continue;
-    for (const cue of phrase.cuesMs) {
+  for (const turn of chart.phrases.flatMap(({ turns }) => turns)) {
+    const cues = isReply(turn) ? (turn.pattern === 'relay' ? [...turn.cuesMs, turn.handoffMs, turn.targetsMs[0]] : []) : turn.cuesMs;
+    for (const cue of cues) {
       const from = Math.max(0, Math.floor((cue - 18) * rate / 1000));
       const to = Math.min(length, Math.ceil((cue + 155) * rate / 1000));
       for (let i = from; i < to; i += 1) {
@@ -189,6 +199,7 @@ const variations: Record<Exclude<Sound, 'handoff'>, { duration: number; gain: nu
   'cue-low': { duration: 0.115, gain: 0.46, partials: [493.88, 1195, 1749], drop: 42 },
   'cue-high': { duration: 0.132, gain: 0.48, partials: [659.25, 1451, 2295], drop: 37 },
   wood: { duration: 0.103, gain: 0.54, partials: [801, 1710, 2691], drop: 46 },
+  clasp: { duration: 0.071, gain: 0.53, partials: [427, 2881, 3968], drop: 76, attack: 0.0015 },
   downbeat: { duration: 0.171, gain: 0.49, partials: [138, 275, 414], drop: 16, attack: 0.024 },
   tap: { duration: 0.088, gain: 0.46, partials: [1065, 2122, 3030], drop: 61 },
   'echo-extra': { duration: 0.095, gain: 0.41, partials: [288, 409, 655], drop: 55 },
