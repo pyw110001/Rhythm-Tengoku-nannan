@@ -1,157 +1,202 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CONTACT_MS, REST, countInTile, echoDemoStrike, echoTile, echoTravel, expressionTile, idleTile, mallowAtlas, mallowFrame, poseTile, reactionTile, replyStrokeTile, resultTile, strikeDuration, strikeFrame } from '../src/motion.ts';
-import type { EchoResolution, EchoStrike, Reaction } from '../src/motion.ts';
-import { BAR_MS, BEAT_MS, CHALLENGE, MAX_CALIBRATION_MS, MISS_GRACE_MS } from '../src/rhythm.ts';
-import type { ReplyTurn, SingleTurn } from '../src/rhythm.ts';
+import {
+  HOLD_MS, PREPARE_MS, REBOUND_MS, REST, callAge, countInTile, expressionLevels, expressionTile, expressiveBodies, grooveTile, idleTile,
+  mallowAtlas, moods, poseTile, reactionAge, reactionTile, recoil, replyStrokeSteps, replyStrokeTile, resultTile, strikeFrame,
+} from '../src/motion.ts';
+import type { Strike } from '../src/motion.ts';
+import { BEAT_MS, CHALLENGE, HIT_WINDOW_MS, Judge, MAX_CALIBRATION_MS, MISS_GRACE_MS, PRACTICE_FILL } from '../src/rhythm.ts';
+import type { BeatEvent } from '../src/rhythm.ts';
+import { attacksMs } from '../src/moonlit.ts';
 import { createShowFrame, curtainDurationMs, curtainStartMs, sampleMenu, sampleShow } from '../src/show.ts';
 
-const single = (index: number) => CHALLENGE.phrases[index].turns[0] as SingleTurn;
-const reply = (index: number, round = 0) => CHALLENGE.phrases[index].turns[round] as ReplyTurn;
+const turnAt = (index: number, round = 0) => CHALLENGE.phrases[index].turns[round];
+const turns = CHALLENGE.phrases.flatMap(p => p.turns);
+const { contact } = mallowAtlas;
 
-test('both rhythms advance through every preparation frame, then hold the same poised frame', () => {
-  const { lift, raise, poised } = mallowAtlas;
-  const indices = (start: number, length: number) => Array.from({ length }, (_, index) => start + index);
-  for (const turn of [single(0), single(4)]) {
-    const first = new Set<number>();
-    const second = new Set<number>();
-    for (let t = 0; t < turn.cuesMs[1] - turn.startMs; t += 1) {
-      first.add(mallowFrame(turn, turn.startMs + t, null));
-    }
-    for (let t = 0; t <= turn.targetsMs[0] - turn.cuesMs[1]; t += 1) {
-      second.add(mallowFrame(turn, turn.cuesMs[1] + t, null));
-    }
-    assert.deepEqual([...first], indices(REST, lift + 1));
-    assert.deepEqual([...second], indices(lift, raise + 1));
-    assert.equal(mallowFrame(turn, turn.targetsMs[0], null), poised);
-  }
+test('the complete character atlas fits within a 4096 pixel texture limit', () => {
+  const { width, height, columns, frameCount } = mallowAtlas;
+  assert.ok(width * columns <= 4096);
+  assert.ok(height * Math.ceil(frameCount / columns) <= 4096);
 });
 
-test('all press paths start at the displayed frame and converge on contact and recovery', () => {
-  const { press, poised, contact, returned, baseFrameCount } = mallowAtlas;
-  const approaches = new Set<number>();
-  for (let start = REST; start <= poised; start += 1) {
+test('every baked strike path has a distinct start and the same contact frame', () => {
+  const { poised, press, frameCount } = mallowAtlas;
+  for (let start = 0; start <= poised; start++) {
     assert.equal(strikeFrame(start, 0), start);
     assert.equal(strikeFrame(start, press), contact);
-    for (let i = 1; i < press; i += 1) approaches.add(strikeFrame(start, i));
-  }
-  assert.equal(approaches.size, (poised + 1) * (press - 1));
-  assert.equal(Math.max(...approaches), baseFrameCount - 1);
-
-  const turn = single(4);
-  const inputs = [
-    ['early', turn.cuesMs[1] + 85], ['hit', turn.targetsMs[0]], ['late', turn.targetsMs[0] + 160],
-  ] as const;
-  for (const [verdict, startedMs] of inputs) {
-    const impact = startedMs + strikeDuration(verdict);
-    const reaction: Reaction = { turn, verdict, startedMs, impactMs: impact };
-    const start = mallowFrame(turn, startedMs, null);
-    assert.equal(mallowFrame(turn, startedMs, reaction), start);
-    assert.equal(mallowFrame(turn, impact - 1, reaction), strikeFrame(start, press - 1));
-    assert.equal(mallowFrame(turn, impact, reaction), contact);
-    const recovery = mallowFrame(turn, impact + 130, reaction);
-    assert.ok(recovery > contact && recovery < returned);
-    assert.equal(mallowFrame(turn, startedMs + 450, reaction), REST);
+    const tiles = Array.from({ length: press + 1 }, (_, i) => strikeFrame(start, i));
+    assert.equal(new Set(tiles).size, tiles.length);
+    assert.ok(tiles.every(tile => tile >= 0 && tile < frameCount));
   }
 });
 
-test('demonstration makes contact on the target beat and a miss retraces the preparation', () => {
-  const turn = single(0);
-  const demo: Reaction = { turn, verdict: 'hit', startedMs: turn.targetsMs[0] - CONTACT_MS, impactMs: turn.targetsMs[0] };
-  assert.notEqual(mallowFrame(turn, turn.targetsMs[0] - 1, demo), mallowAtlas.contact);
-  assert.equal(mallowFrame(turn, turn.targetsMs[0], demo), mallowAtlas.contact);
-
-  const startedMs = turn.closeMs + MISS_GRACE_MS;
-  const miss: Reaction = { turn, verdict: 'miss', startedMs };
-  const ascent = mallowFrame(turn, startedMs, null);
-  assert.equal(mallowFrame(turn, startedMs, miss), ascent);
-  assert.equal(mallowFrame(turn, startedMs + 160, miss), ascent / 2);
-  assert.equal(mallowFrame(turn, startedMs + 320, miss), REST);
-  assert.equal(mallowFrame(single(1), single(1).startMs, miss), REST);
+test('the cat leads on the actual music attacks, with the switch down at contact and no second strike', () => {
+  for (const turn of turns) {
+    for (const at of turn.callMs) {
+      assert.equal(callAge(turn, at), 0);
+      assert.notEqual(grooveTile(turn, at - 1, null, false), contact);
+      for (const reduced of [true, false]) {
+        assert.equal(grooveTile(turn, at, null, reduced), contact);
+        assert.equal(grooveTile(turn, at + HOLD_MS, null, reduced), contact);
+        assert.notEqual(grooveTile(turn, at + REBOUND_MS, null, reduced), contact);
+      }
+    }
+  }
+  assert.equal(recoil(-1), 0);
+  assert.equal(recoil(0), 1);
+  assert.equal(recoil(HOLD_MS), 1);
+  assert.equal(recoil(REBOUND_MS), 0);
 });
 
-test('late input and a miss still settle at the turn boundary with maximum calibration', () => {
-  const turn = single(4);
-  const next = turn.endMs;
-  const startedMs = turn.closeMs + MAX_CALIBRATION_MS;
-  const late: Reaction = { turn, verdict: 'late', startedMs, impactMs: startedMs + 78 };
-  const miss: Reaction = { turn, verdict: 'miss', startedMs: late.startedMs + MISS_GRACE_MS };
-  assert.equal(mallowFrame(turn, next - 1, late), mallowAtlas.returned - 1);
-  assert.equal(mallowFrame(turn, next - 1, miss), REST);
-  assert.equal(mallowFrame(turn, next, late), REST);
-  assert.equal(mallowFrame(turn, next, miss), REST);
+test('before a player beat the wrist lifts but never lands on its own', () => {
+  for (const turn of turns) {
+    for (const at of turn.targetsMs) {
+      const lifted = grooveTile(turn, at - 42, null, false);
+      const recovering = grooveTile(turn, at - 190, null, false);
+      assert.notEqual(lifted, recovering);
+      for (let dt = -100; dt <= 170; dt += 10) {
+        assert.notEqual(grooveTile(turn, at + dt, null, false), contact);
+        assert.equal(recoil(callAge(turn, at + dt)), 0);
+      }
+    }
+  }
 });
 
-test('a delayed audio schedule determines contact and each reaction resolves before the next cue', () => {
-  const turn = single(4);
-  const startedMs = turn.targetsMs[0];
-  const impactMs = startedMs + CONTACT_MS + 64;
-  const hit: Reaction = { turn, verdict: 'hit', startedMs, impactMs };
-  const offbeat: Reaction = { ...hit, verdict: 'early' };
-  assert.notEqual(mallowFrame(turn, impactMs - 1, hit), mallowAtlas.contact);
-  assert.equal(mallowFrame(turn, impactMs, hit), mallowAtlas.contact);
-  assert.equal(reactionTile(mallowAtlas.contact, impactMs, hit), mallowAtlas.contact);
-  const body = mallowFrame(turn, impactMs + 130, hit);
-  assert.equal(reactionTile(body, impactMs + 130, hit), expressionTile('smile', body, 2));
-  assert.equal(reactionTile(body, impactMs + 130, offbeat), expressionTile('puzzled', body, 2));
-
-  const miss: Reaction = { turn, verdict: 'miss', startedMs: turn.closeMs + MISS_GRACE_MS };
-  assert.equal(reactionTile(10, miss.startedMs + 150, miss), expressionTile('missed', 10, 2));
-  assert.equal(reactionTile(REST, turn.endMs, miss), REST);
+test('contact is the actual key event time, including early and late hits and reduced motion', () => {
+  for (const turn of turns) {
+    for (const at of turn.targetsMs) {
+      for (const error of [-100, -40, 0, 35, 100]) {
+        const impactMs = at + error;
+        const strike: Strike = { turn, impactMs, verdict: 'hit', grade: 'perfect' };
+        const tap: BeatEvent = { atMs: impactMs, verdict: 'hit', errorMs: 0 };
+        for (const reduced of [true, false]) {
+          const smile = expressionTile('smile', contact, reduced ? 2 : expressionLevels);
+          const atAge = (age: number) => reactionTile(grooveTile(turn, impactMs + age, strike, reduced), tap, age, reduced);
+          assert.notEqual(atAge(-1), smile);
+          assert.equal(atAge(0), smile);
+          assert.equal(atAge(100), smile);
+          assert.notEqual(atAge(REBOUND_MS), smile);
+        }
+      }
+    }
+  }
 });
 
-test('single-turn faces stay visible after the paws settle', () => {
-  const turn = single(0);
-  const startedMs = turn.targetsMs[0];
-  const hit: Reaction = { turn, verdict: 'hit', startedMs, impactMs: startedMs + CONTACT_MS };
-  const hitHold = hit.impactMs + 580;
-  assert.equal(mallowFrame(turn, hitHold, hit), REST);
-  assert.equal(reactionTile(REST, hitHold, hit), expressionTile('smile', REST, 2));
-  assert.equal(reactionTile(REST, hit.impactMs + 760, hit), REST);
-
-  const miss: Reaction = { turn, verdict: 'miss', startedMs: turn.closeMs + MISS_GRACE_MS };
-  const missHold = miss.startedMs + 480;
-  assert.equal(mallowFrame(turn, missHold, miss), REST);
-  assert.equal(reactionTile(REST, missHold, miss), expressionTile('missed', REST, 2));
-  assert.equal(reactionTile(REST, turn.endMs, miss), REST);
+test('the atlas has a unique visible face for every playing pose and intensity', () => {
+  const used = new Set<number>();
+  for (const body of expressiveBodies) {
+    for (const mood of moods) {
+      for (let i = 1; i <= expressionLevels; i++) {
+        const tile = expressionTile(mood, body, i);
+        assert.ok(tile > Math.max(...expressiveBodies) && tile < mallowAtlas.frameCount);
+        assert.ok(!used.has(tile));
+        used.add(tile);
+      }
+    }
+  }
+  assert.equal(used.size, expressiveBodies.length * moods.length * expressionLevels);
 });
 
-test('a half-beat miss still shows a clear face in the time left at maximum calibration', () => {
-  const turn = single(4);
-  const startedMs = turn.closeMs + MAX_CALIBRATION_MS + MISS_GRACE_MS;
-  const miss: Reaction = { turn, verdict: 'miss', startedMs };
-  const time = turn.endMs - 80;
-  const missedBody = mallowFrame(turn, time, miss);
-  assert.equal(reactionTile(missedBody, time, miss), expressionTile('missed', missedBody, 2));
-  assert.equal(reactionTile(REST, turn.endMs - 1, miss), REST);
+test('hits, extra taps and misses hold distinct expressions through lift, contact and release', () => {
+  for (const body of expressiveBodies) {
+    const good: BeatEvent = { atMs: 0, verdict: 'hit', errorMs: 82 };
+    const perfect: BeatEvent = { ...good, errorMs: 0 };
+    const extra: BeatEvent = { atMs: 0, verdict: 'extra', errorMs: null };
+    const miss: BeatEvent = { atMs: 0, verdict: 'miss', errorMs: null };
+    assert.equal(reactionTile(body, good, 0, false), expressionTile('smile', body, 2));
+    assert.equal(reactionTile(body, perfect, 0, false), expressionTile('smile', body, 3));
+    assert.equal(reactionTile(body, extra, 260, false), expressionTile('puzzled', body, 3));
+    assert.equal(reactionTile(body, miss, 260, false), expressionTile('missed', body, 3));
+    for (const reduced of [true, false]) {
+      for (const [event, ms] of [[perfect, 560], [extra, 640], [miss, 720]] as const) {
+        assert.equal(reactionTile(body, event, -1, reduced), body);
+        for (let t = 0; t < ms; t += 16) assert.notEqual(reactionTile(body, event, t, reduced), body);
+        assert.equal(reactionTile(body, event, ms, reduced), body);
+        if (reduced) assert.equal(reactionTile(body, event, 0, true), reactionTile(body, event, ms - 1, true));
+      }
+    }
+  }
 });
 
+test('short and full-bar gestures use distinct windups and recover for the next call', () => {
+  const short = turnAt(0);
+  const long = turnAt(4);
+  for (const [turn, kind] of [[short, 'relay'], [long, 'echo']] as const) {
+    const at = turn.callMs[0];
+    assert.equal(grooveTile(turn, at - PREPARE_MS, null, false), replyStrokeTile(kind, 0));
+    assert.notEqual(grooveTile(turn, at - 45, null, false), replyStrokeTile(kind, 0));
+    assert.equal(grooveTile(turn, at, null, false), replyStrokeTile(kind, 1));
+    assert.equal(grooveTile(turn, at + REBOUND_MS, null, false), replyStrokeTile(kind, 0));
+  }
+  assert.notEqual(replyStrokeTile('relay', 0), replyStrokeTile('echo', 0));
+});
 
-test('both reply strokes start from the current recoil and make contact on the audio timestamp', () => {
-  for (const turn of [reply(9), reply(11, 1)]) {
-    const first = turn.targetsMs[0];
-    const demo = echoDemoStrike(turn, first);
-    assert.ok(demo);
-    assert.equal(echoTravel(turn, first, demo), 1);
-    assert.notEqual(echoTile(turn, first - 1, demo, null), mallowAtlas.contact);
-    assert.equal(echoTile(turn, first, demo, null), expressionTile('tap-smile', mallowAtlas.contact, 2));
-    const hover = echoTravel(turn, first + 121, demo);
-    assert.ok(hover > 0 && hover < 1);
-    const secondAt = turn.targetsMs[1];
-    const next = echoDemoStrike(turn, secondAt - CONTACT_MS);
-    assert.equal(next?.from, hover);
-    assert.equal(echoTravel(turn, secondAt + 121, next), 0);
-    assert.equal(echoTravel(turn, secondAt + 260, demo), 0);
-    const startedMs = first + 72;
-    const from = echoTravel(turn, startedMs, demo);
-    assert.ok(from > 0 && from < 1);
-    const second: EchoStrike = { turn, startedMs, impactMs: startedMs + CONTACT_MS, from, verdict: 'hit' };
-    assert.equal(echoTile(turn, startedMs, second, null), replyStrokeTile(turn.pattern, from));
-    assert.ok(echoTravel(turn, startedMs + 32, second) > from);
-    assert.equal(echoTravel(turn, second.impactMs, second), 1);
-    assert.equal(echoTile(turn, second.impactMs, second, null), expressionTile('tap-smile', mallowAtlas.contact, 2));
-    assert.equal(echoTile(turn, second.impactMs, { ...second, verdict: 'extra' }, null),
-      expressionTile('tap-extra', mallowAtlas.contact, 2));
+test('a triplet blends the rebound into the following lift without a ghost strike', () => {
+  const turn = turnAt(7);
+  const [, first, second] = turn.targetsMs;
+  assert.equal(second - first, 482);
+  const strike: Strike = { turn, impactMs: first, verdict: 'hit', grade: 'great' };
+  // The resting pose occupies a separate atlas row. Compare the physical stroke steps.
+  const tiles = Array.from({ length: replyStrokeSteps + 1 }, (_, i) => replyStrokeTile('relay', i / replyStrokeSteps));
+  const frames = [];
+  for (let at = first + HOLD_MS + 1; at < second; at++) {
+    const frame = grooveTile(turn, at, strike, false);
+    assert.notEqual(frame, contact);
+    assert.notEqual(frame, replyStrokeTile('relay', 0));
+    assert.ok(tiles.includes(frame));
+    frames.push(tiles.indexOf(frame));
+  }
+  const low = Math.min(...frames);
+  assert.ok(low < frames[0] && low < frames.at(-1)!);
+  assert.ok(frames.every((frame, i) => !i || Math.abs(frame - frames[i - 1]) <= 1));
+});
+
+test('the stop-time rest is held visibly on both sides of the handover', () => {
+  const turn = turnAt(8);
+  for (const at of [attacksMs[10][3], turn.restMs!]) {
+    assert.equal(grooveTile(turn, at, null, false), poseTile('listen', 1));
+    assert.equal(recoil(callAge(turn, at)), 0);
+  }
+});
+
+test('the first missed beat reacts at the same deadline as the HUD and the next hit takes over', () => {
+  const turn = turnAt(0);
+  for (const offset of [-MAX_CALIBRATION_MS, 0, MAX_CALIBRATION_MS]) {
+    const judge = new Judge(CHALLENGE, offset);
+    const at = turn.targetsMs[0] + HIT_WINDOW_MS + MISS_GRACE_MS + offset;
+    assert.deepEqual(judge.beats(at - 1), []);
+    const miss = judge.beats(at).at(-1)!;
+    assert.equal(miss.verdict, 'miss');
+    assert.equal(judge.decisions[0], null);
+    assert.equal(reactionAge(miss, at, offset), 0);
+    const body = grooveTile(turn, at + 175, null, false);
+    assert.notEqual(body, contact);
+    assert.equal(reactionTile(body, miss, 175, false), expressionTile('missed', body, 3));
+    const tap = turn.targetsMs[1] + offset;
+    judge.tap(tap);
+    const hit = judge.beats(tap).at(-1)!;
+    assert.equal(hit.verdict, 'hit');
+    assert.equal(reactionAge(hit, tap, offset), 0);
+    assert.equal(reactionTile(contact, hit, 0, false), expressionTile('smile', contact, 3));
+  }
+});
+
+test('a last-note MISS survives a short relay crossing and does not delay the next call', () => {
+  const [first, next] = PRACTICE_FILL.phrases[0].turns;
+  for (const offset of [-MAX_CALIBRATION_MS, 0, MAX_CALIBRATION_MS]) {
+    const judge = new Judge(PRACTICE_FILL, offset);
+    const at = first.closeMs + offset + MISS_GRACE_MS;
+    const miss = judge.beats(at).at(-1)!;
+    assert.equal(miss.verdict, 'miss');
+    for (let t = at; t < at + 720; t += 8) {
+      const body = t < first.endMs ? grooveTile(first, t, null, false, next) : grooveTile(next, t, null, false);
+      assert.notEqual(reactionTile(body, miss, reactionAge(miss, t, offset), false), body);
+    }
+    const down = next.callMs[0];
+    assert.equal(grooveTile(next, down, null, false), contact);
+    assert.notEqual(reactionTile(contact, miss, reactionAge(miss, down, offset), false), contact);
+    assert.equal(reactionTile(contact, miss, reactionAge(miss, at + 720, offset), false), contact);
   }
 });
 
@@ -178,56 +223,6 @@ test('the menu shooting star passes during the glance and is disabled for reduce
   assert.deepEqual(show, still);
 });
 
-test('a long rest resets the paw, a close pair rebounds without touching twice', () => {
-  const long = reply(10);
-  const first = long.targetsMs[0];
-  assert.equal(echoTravel(long, first + 140, echoDemoStrike(long, first)), 0);
-  const fast = reply(14);
-  const at = fast.targetsMs[0];
-  const stroke = echoDemoStrike(fast, at);
-  const held = echoTile(fast, at + 140, stroke, null);
-  assert.notEqual(held, poseTile('ready', 1));
-  assert.notEqual(held, mallowAtlas.contact);
-  assert.equal(held, echoTile(fast, at + 206, stroke, null));
-  assert.equal(echoTile(fast, at + 560, stroke, null), poseTile('ready', 1));
-});
-
-test('two listening silhouettes and the delayed entry settle into distinct planted poses', () => {
-  const turn = reply(14);
-  const short = reply(11, 1);
-  assert.equal(echoTile(turn, turn.handoffMs + 190, null, null), poseTile('ready', 1));
-  assert.equal(echoTile(short, short.handoffMs + 190, null, null), poseTile('crouch', 1));
-  for (const at of [turn.answerMs, turn.targetsMs[0] - 1, turn.targetsMs[0]]) {
-    assert.equal(echoTile(turn, at, null, null), poseTile('ready', 1));
-  }
-  const nextShort = reply(13, 1);
-  assert.equal(echoTile(nextShort, nextShort.startMs, null, null), poseTile('relay-listen', 0));
-});
-
-test('reply result faces outlast the return motion and give way to the next listening cue', () => {
-  const turn = reply(10);
-  const startedMs = turn.closeMs + MISS_GRACE_MS;
-  const hit: EchoResolution = { turn, verdict: 'hit', startedMs, missed: false };
-  const missed: EchoResolution = { ...hit, verdict: 'extra', missed: true };
-  const extra: EchoResolution = { ...hit, verdict: 'extra' };
-  assert.equal(echoTile(turn, startedMs, null, hit), poseTile('release', 0));
-  assert.equal(echoTile(turn, startedMs + 135, null, missed), poseTile('gasp', 1));
-  assert.equal(echoTile(turn, startedMs + 620, null, hit), poseTile('cheer', 1));
-  assert.equal(echoTile(turn, startedMs + 700, null, missed), poseTile('droop', 1));
-  assert.equal(echoTile(turn, startedMs + 330, null, extra), expressionTile('puzzled', REST, 2));
-  assert.equal(echoTile(turn, startedMs + 760, null, hit), REST);
-  assert.equal(echoTile(turn, startedMs + 850, null, missed), REST);
-
-  const delayed = reply(14);
-  const lateStart = delayed.closeMs + MISS_GRACE_MS + MAX_CALIBRATION_MS;
-  const late = { ...hit, turn: delayed, startedMs: lateStart };
-  assert.equal(echoTile(delayed, delayed.endMs - 175, null, late), poseTile('cheer', 1));
-  assert.notEqual(echoTile(delayed, delayed.endMs - 175, null, late, true), poseTile('cheer', 1));
-  assert.equal(echoTile(delayed, delayed.endMs, null, late), REST);
-  const next = reply(15);
-  assert.equal(echoTile(next, next.startMs, null, late), poseTile('relay-listen', 0));
-});
-
 test('the count-in and three score endings draw distinct whole-cat poses', () => {
   assert.equal(countInTile(-3 * BEAT_MS, false), poseTile('doze', 1));
   assert.equal(countInTile(-2 * BEAT_MS, false), poseTile('wake', 1));
@@ -240,22 +235,22 @@ test('the count-in and three score endings draw distinct whole-cat poses', () =>
   assert.equal(resultTile(900, 16, 16, true), poseTile('glance', 1));
 });
 
-test('the show grows with the music and the two instruments respond on actual wood-bell cues', () => {
+test('the show grows with the music and the two instruments respond on actual attacks in the recording', () => {
   const frame = createShowFrame();
-  sampleShow(frame, 0, single(0), 0, false);
+  sampleShow(frame, 0, turnAt(0), 0, false);
   assert.equal(frame.jar, 0);
   assert.equal(frame.glass, 0);
   const openingPool = frame.table;
 
-  sampleShow(frame, 4 * BAR_MS + 300, single(4), 0, false);
+  sampleShow(frame, attacksMs[4][0] + 300, turnAt(4), 0, false);
   assert.ok(frame.jar > 0 && frame.shelf > 0 && frame.table > openingPool);
 
-  const climax = reply(10);
+  const climax = turnAt(10);
   sampleShow(frame, climax.startMs + 145, climax, 0, false);
   assert.ok(frame.amber > frame.violet && frame.trumpet > 0.49);
-  sampleShow(frame, climax.cuesMs[1] + 145, climax, 0, false);
+  sampleShow(frame, climax.callMs[1] + 145, climax, 0, false);
   assert.ok(frame.violet > frame.amber && frame.clarinet > 0.5);
-  const short = reply(13);
+  const short = turnAt(12);
   sampleShow(frame, short.handoffMs + 135, short, 0, false);
   assert.ok(frame.handoff > 0);
   sampleShow(frame, short.handoffMs + 135, short, 0, true);
@@ -263,44 +258,40 @@ test('the show grows with the music and the two instruments respond on actual wo
   assert.equal(frame.motion, 0);
 });
 
-test('the delayed answer holds the scenery and the curtain continues into results', () => {
+test('the scenery quiets during a response and the curtain continues into results', () => {
   const frame = createShowFrame();
-  const delayed = reply(14);
-  sampleShow(frame, delayed.answerMs + 1, delayed, MAX_CALIBRATION_MS, false);
+  const stop = turnAt(15);
+  sampleShow(frame, stop.targetsMs[0] + 1, stop, MAX_CALIBRATION_MS, false);
   assert.ok(frame.motion < 0.35);
-  const held = { ...frame };
-  sampleShow(frame, delayed.targetsMs[0] - 1, delayed, MAX_CALIBRATION_MS, false);
-  assert.deepEqual(frame, held);
-
-  sampleShow(frame, delayed.answerMs + 45, delayed, 0, true);
+  sampleShow(frame, stop.targetsMs[0] + 45, stop, 0, true);
   assert.equal(frame.motion, 0);
   assert.equal(frame.sweep, -1);
   assert.ok(frame.glass > 0);
 
-  sampleShow(frame, curtainStartMs - 1, reply(15, 1), 0, false);
+  sampleShow(frame, curtainStartMs - 1, turnAt(15), 0, false);
   assert.equal(frame.curtain, -1);
   sampleShow(frame, CHALLENGE.durationMs + 120, null, 0, false);
   assert.ok(frame.curtain > 0 && frame.curtain < 1);
   sampleShow(frame, curtainStartMs + curtainDurationMs, null, 0, false);
   assert.equal(frame.curtain, -1);
-  sampleShow(frame, 0, single(0), 0, false);
+  sampleShow(frame, 0, turnAt(0), 0, false);
   assert.equal(frame.glass, 0);
   assert.equal(frame.roofs, 0);
 });
 
 test('foreground and window props use musical landmarks and settle into still reduced-motion poses', () => {
   const state = createShowFrame();
-  sampleShow(state, 4 * BAR_MS + 220, single(4), 0, false);
+  sampleShow(state, attacksMs[4][0] + 220, turnAt(4), 0, false);
   assert.ok(state.vine > 0.5 && state.spool === 0);
-  sampleShow(state, 5 * BAR_MS + 460, single(5), 0, false);
+  sampleShow(state, attacksMs[5][0] + 460, turnAt(4), 0, false);
   assert.ok(state.spool > 0 && state.vine === 0);
-  sampleShow(state, 8 * BAR_MS + 500, reply(8), 0, false);
+  sampleShow(state, attacksMs[8][0] + 500, turnAt(6), 0, false);
   assert.ok(state.cloud > 0 && state.lantern === -1);
-  sampleShow(state, 16 * BAR_MS + 465, reply(12), 0, false);
+  sampleShow(state, attacksMs[16][0] + 465, turnAt(11), 0, false);
   assert.ok(state.smoke > 0 && state.lantern > 0);
 
-  sampleShow(state, 16 * BAR_MS + 465, reply(12), 0, true);
+  sampleShow(state, attacksMs[16][0] + 465, turnAt(11), 0, true);
   assert.deepEqual([state.vine, state.spool, state.cloud, state.smoke, state.lantern], [0, 0, 0.4, 0.45, 0.56]);
-  sampleShow(state, 0, single(0), 0, false);
+  sampleShow(state, 0, turnAt(0), 0, false);
   assert.deepEqual([state.vine, state.spool, state.cloud, state.smoke, state.lantern], [0, 0, 0, -1, -1]);
 });

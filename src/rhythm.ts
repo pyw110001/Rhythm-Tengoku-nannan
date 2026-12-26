@@ -1,49 +1,42 @@
-export const BPM = 110;
+import { attacksMs, TRACK_DURATION_MS, tripletsMs } from './moonlit.ts';
+
+export const TRACK = { id: 'moonlit-paws', title: '月光猫步' } as const;
+// The nominal tempo drives the count-in and animation lengths only.
+export const BPM = 80;
 export const BEAT_MS = 60_000 / BPM;
 export const BAR_MS = BEAT_MS * 4;
 export const COUNT_IN_BEATS = 4;
 export const HIT_WINDOW_MS = 100;
 export const MISS_GRACE_MS = 150;
-export const CALIBRATION_BEATS = 12;
 export const MAX_CALIBRATION_MS = 180;
+// Keep the same short lead-in before the first bass note on every seek and drill.
+export function barStartMs(bar: number): number {
+  return bar === attacksMs.length + 1 ? TRACK_DURATION_MS : attacksMs[bar - 1][0] - attacksMs[0][0];
+}
 
-export const PATTERNS = ['A', 'B', 'echo', 'relay'] as const;
+export const calibrationTimes = attacksMs.slice(0, 3).flat();
+export const CALIBRATION_DURATION_MS = barStartMs(4);
+export const CALIBRATION_BEATS = calibrationTimes.length;
+
+export const PATTERNS = ['pair', 'bar', 'stop', 'fill'] as const;
 export type Pattern = typeof PATTERNS[number];
 export type Difficulty = 'easy' | 'advanced';
-type ReplySection = 'transition' | 'climax' | 'finale';
-type ReplySpec = { beats: readonly number[]; demonstration?: boolean; guided?: boolean };
-type SingleSpec = { pattern: 'A' | 'B'; demonstration?: boolean };
-type PhraseSpec = SingleSpec
-  | (ReplySpec & { pattern: 'echo'; section: ReplySection })
-  | { pattern: 'relay'; section: ReplySection; rounds: readonly ReplySpec[] };
 
-interface TurnTiming {
-  demonstration: boolean;
+export interface Turn {
+  pattern: Pattern;
   startMs: number;
-  answerMs: number;
   endMs: number;
-  cuesMs: readonly number[];
+  callMs: readonly number[];
   targetsMs: readonly number[];
+  handoffMs: number;
+  restMs?: number;
   openMs: number;
   closeMs: number;
 }
 
-export interface SingleTurn extends TurnTiming {
-  pattern: 'A' | 'B';
-}
-
-export interface ReplyTurn extends TurnTiming {
-  pattern: 'echo' | 'relay';
-  handoffMs: number;
-  guided: boolean;
-}
-
-export type Turn = SingleTurn | ReplyTurn;
-
 export interface Phrase {
   index: number;
   pattern: Pattern;
-  section: 'foundation' | 'syncopated' | ReplySection;
   startMs: number;
   endMs: number;
   turns: readonly Turn[];
@@ -51,104 +44,73 @@ export interface Phrase {
 
 export interface Chart {
   phrases: readonly Phrase[];
+  sourceStartMs: number;
   durationMs: number;
 }
 
-function replyTurn(pattern: ReplyTurn['pattern'], spec: ReplySpec, measure: number): ReplyTurn {
-  const startMs = measure * BAR_MS;
-  const short = pattern === 'relay';
-  const answerMs = short ? startMs + 2 * BEAT_MS : (measure + 1) * BAR_MS;
-  const handoffMs = short ? startMs + 1.25 * BEAT_MS : answerMs - BEAT_MS;
-  const cuesMs = spec.beats.map((beat) => startMs + beat * BEAT_MS);
-  const targetsMs = spec.beats.map((beat) => answerMs + beat * BEAT_MS);
-  return {
-    pattern, demonstration: spec.demonstration ?? false, guided: spec.guided ?? false, startMs, answerMs, handoffMs,
-    endMs: (measure + (short ? 1 : 2)) * BAR_MS, cuesMs, targetsMs,
-    openMs: Math.min(answerMs, targetsMs[0] - HIT_WINDOW_MS),
-    closeMs: targetsMs[targetsMs.length - 1] + HIT_WINDOW_MS,
-  };
-}
-
-function compileChart(specs: readonly PhraseSpec[]): Chart {
-  let measure = 0;
-  const phrases = specs.map((spec, index): Phrase => {
-    const { pattern } = spec;
-    const startMs = measure * BAR_MS;
-    if (pattern === 'echo' || pattern === 'relay') {
-      const turns = pattern === 'echo' ? [replyTurn(pattern, spec, measure)]
-        : spec.rounds.map((round, offset) => replyTurn(pattern, round, measure + offset));
-      measure += pattern === 'echo' ? 2 : turns.length;
-      return { index, pattern, section: spec.section, startMs, endMs: measure * BAR_MS, turns };
-    }
-    measure += 1;
-    const endMs = measure * BAR_MS;
-    const secondCueMs = startMs + BEAT_MS * (pattern === 'A' ? 1 : 1.5);
-    const targetMs = secondCueMs + BEAT_MS;
-    const turn: SingleTurn = {
-      pattern, demonstration: spec.demonstration ?? false, startMs, endMs,
-      answerMs: targetMs, cuesMs: [startMs, secondCueMs], targetsMs: [targetMs],
-      openMs: secondCueMs, closeMs: targetMs + BEAT_MS / 2,
-    };
-    return { index, pattern, section: pattern === 'A' ? 'foundation' : 'syncopated', startMs, endMs, turns: [turn] };
-  });
-  return { phrases, durationMs: measure * BAR_MS };
-}
-
-function practiceGroup(pattern: 'A' | 'B'): SingleSpec[] {
-  return Array.from({ length: 4 }, (_, index) => ({ pattern, demonstration: index === 0 }));
-}
-
-const basics = practiceGroup('A');
-const halfBeats = practiceGroup('B');
-export const PRACTICE = compileChart([...basics, ...halfBeats]);
-export const PRACTICE_A = compileChart(basics);
-export const PRACTICE_B = compileChart(halfBeats);
-
-const echoPatterns = [
-  [0, 1], [0, 0.5], [0, 1.5], [0, 0.5, 1.5],
-  [0, 1, 1.5], [0, 0.75, 1.5], [0.5, 1, 2], [0, 0.5, 2],
-] as const;
-
-export const PRACTICE_ECHO = compileChart([0, 3, 5, 6].flatMap((index): PhraseSpec[] => [
-  { pattern: 'echo', beats: echoPatterns[index], section: 'transition', demonstration: true },
-  { pattern: 'echo', beats: echoPatterns[index], section: 'transition' },
-]));
-
-const closePair = [0, 0.5] as const;
-const sprungPair = [0, 0.75] as const;
-const easyGaps = [1, 1, 2, 2, 1, 2, 1, 2] as const;
-const singleOpening = [
-  ...basics.map(({ pattern }): PhraseSpec => ({ pattern })),
-  ...halfBeats.map(({ pattern }): PhraseSpec => ({ pattern })),
+// Each row is a window. Bar numbers refer to the game edit, starting at 1.
+// A short call is answered inside the bar. Long calls use the next bar's own attacks.
+type WindowSpec = readonly [pattern: Pattern, bar: number, secondBar?: number];
+const arrangement: readonly WindowSpec[] = [
+  ['pair', 1], ['pair', 2], ['pair', 3], ['pair', 4],
+  ['bar', 5], ['bar', 7],
+  ['fill', 9], ['fill', 10],                    // two evenly spaced triplets per bar
+  ['stop', 11],                                 // leave the fourth beat to the brushes
+  ['pair', 13, 14], ['fill', 15, 16],
+  ['fill', 17], ['pair', 18],
+  ['bar', 19], ['pair', 21, 22],
+  ['stop', 23],                                 // let the final chord ring
 ];
 
-export const PRACTICE_RELAY = compileChart([closePair, sprungPair].map((beats) => ({
-  pattern: 'relay', section: 'transition', rounds: [{ beats, demonstration: true }, { beats }],
-})));
+function makeTurn(pattern: Pattern, bar: number, sourceStart: number): Turn {
+  const local = (at: number) => at - sourceStart;
+  const startMs = local(barStartMs(bar));
+  const long = pattern === 'bar' || pattern === 'stop';
+  const endMs = local(barStartMs(bar + (long ? 2 : 1)));
+  const here = attacksMs[bar - 1];
+  let call: readonly number[], reply: readonly number[], restMs: number | undefined;
+  if (long) {
+    const next = attacksMs[bar];
+    const count = pattern === 'stop' ? 3 : 4;
+    call = here.slice(0, count);
+    reply = next.slice(0, count);
+    if (pattern === 'stop') restMs = local(next[3]);
+  } else if (pattern === 'fill') {
+    const [a, b, c, d] = tripletsMs[bar];
+    call = [here[0], a, b];
+    reply = [here[2], c, d];
+  } else {
+    call = here.slice(0, 2);
+    reply = here.slice(2);
+  }
 
-export const PRACTICE_EASY_ECHO = compileChart([1, 2].flatMap((gap): PhraseSpec[] => [
-  { pattern: 'echo', section: 'transition', beats: [0, gap], demonstration: true },
-  { pattern: 'echo', section: 'transition', beats: [0, gap] },
-]));
+  const callMs = call.map(local);
+  const targetsMs = reply.map(local);
+  // Allow the last stroke to rebound before the cue switches sides.
+  const handoffMs = targetsMs[0] - BEAT_MS * (pattern === 'fill' ? 0.44 : 0.65);
+  return { pattern, startMs, endMs, callMs, targetsMs, handoffMs, restMs,
+    openMs: targetsMs[0] - HIT_WINDOW_MS, closeMs: (restMs ?? targetsMs.at(-1)!) + HIT_WINDOW_MS };
+}
 
-export const EASY_CHALLENGE = compileChart([
-  ...singleOpening,
-  ...easyGaps.map((gap, index): PhraseSpec => ({
-    pattern: 'echo', beats: [0, gap], section: index < 2 ? 'transition' : index < 6 ? 'climax' : 'finale',
-  })),
-]);
+// Practice is a contiguous slice of the same recording and chart, with a local clock.
+function compileChart(windows: readonly WindowSpec[], easy = false): Chart {
+  const sourceStartMs = barStartMs(windows[0][1]);
+  const phrases = windows.map(([part, bar, secondBar], index): Phrase => {
+    const pattern = easy && part === 'fill' ? 'pair' : part;
+    const turns = [makeTurn(pattern, bar, sourceStartMs)];
+    if (secondBar) turns.push(makeTurn(pattern, secondBar, sourceStartMs));
+    return { index, pattern, startMs: turns[0].startMs, endMs: turns.at(-1)!.endMs, turns };
+  });
+  return { phrases, sourceStartMs, durationMs: phrases.at(-1)!.endMs };
+}
 
-export const CHALLENGE = compileChart([
-  ...singleOpening,
-  { pattern: 'echo', beats: echoPatterns[0], section: 'transition', guided: true },
-  { pattern: 'echo', beats: closePair, section: 'transition', guided: true },
-  { pattern: 'echo', beats: echoPatterns[2], section: 'climax', guided: true },
-  { pattern: 'relay', section: 'climax', rounds: [{ beats: closePair, demonstration: true }, { beats: closePair, guided: true }] },
-  { pattern: 'echo', beats: echoPatterns[5], section: 'climax', guided: true },
-  { pattern: 'relay', section: 'climax', rounds: [{ beats: sprungPair }, { beats: [0] }] },
-  { pattern: 'echo', beats: echoPatterns[6], section: 'finale' },
-  { pattern: 'relay', section: 'finale', rounds: [{ beats: sprungPair }, { beats: closePair }] },
-]);
+export const CHALLENGE = compileChart(arrangement);
+export const EASY_CHALLENGE = compileChart(arrangement, true);
+export const PRACTICE = compileChart(arrangement.slice(0, 6));
+export const PRACTICE_PAIR = compileChart(arrangement.slice(0, 4));
+export const PRACTICE_BAR = compileChart(arrangement.slice(4, 6));
+export const PRACTICE_FILL = compileChart(arrangement.slice(10, 12));
+export const PRACTICE_STOP = compileChart(arrangement.slice(8, 9));
 
 export function phraseAt(chart: Chart, timeMs: number): Phrase | null {
   return chart.phrases.find((phrase) => timeMs >= phrase.startMs && timeMs < phrase.endMs) ?? null;
@@ -158,12 +120,7 @@ export function turnAt(phrase: Phrase, timeMs: number): Turn | undefined {
   return phrase.turns.find((turn) => timeMs >= turn.startMs && timeMs < turn.endMs);
 }
 
-export function isReply(turn: Turn): turn is ReplyTurn {
-  return turn.pattern === 'echo' || turn.pattern === 'relay';
-}
-
-export type Verdict = 'hit' | 'early' | 'late' | 'miss' | 'extra';
-export type PressVerdict = Exclude<Verdict, 'miss'>;
+export type Verdict = 'hit' | 'miss' | 'extra';
 
 export interface ReplyOutcome {
   missedIndices: readonly number[];
@@ -173,21 +130,19 @@ export interface ReplyOutcome {
 export interface Decision {
   phrase: Phrase;
   verdict: Verdict;
-  errorMs: number | null;
-  replies?: readonly ReplyOutcome[];
+  replies: readonly ReplyOutcome[];
 }
 
-interface PressDecision extends Decision {
-  turn: Turn;
-  verdict: PressVerdict;
-  targetIndex?: number;
-}
+type PressDecision = { turn: Turn } & (
+  { verdict: 'hit'; errorMs: number; targetIndex: number }
+  | { verdict: 'extra'; errorMs: null }
+);
 
 export type VerdictCounts = Record<Verdict, number>;
 
 export function summarize(decisions: readonly (Decision | null)[]) {
-  const total: VerdictCounts = { hit: 0, early: 0, late: 0, miss: 0, extra: 0 };
-  const patterns: Record<Pattern, VerdictCounts> = { A: { ...total }, B: { ...total }, echo: { ...total }, relay: { ...total } };
+  const total: VerdictCounts = { hit: 0, miss: 0, extra: 0 };
+  const patterns: Record<Pattern, VerdictCounts> = { pair: { ...total }, bar: { ...total }, stop: { ...total }, fill: { ...total } };
   for (const decision of decisions) {
     if (!decision) continue;
     total[decision.verdict] += 1;
@@ -202,9 +157,9 @@ export function phraseCount(counts: VerdictCounts): number {
 
 export function reviewPattern(patterns: Record<Pattern, VerdictCounts>): Pattern {
   // Ties favor the patterns with more varied timing.
-  let chosen: Pattern = 'relay';
+  let chosen: Pattern = 'fill';
   let worst = -1;
-  for (const pattern of ['relay', 'echo', 'B', 'A'] as const) {
+  for (const pattern of ['fill', 'stop', 'bar', 'pair'] as const) {
     const attempts = phraseCount(patterns[pattern]);
     const errorRate = attempts ? 1 - patterns[pattern].hit / attempts : -1;
     if (errorRate <= worst) continue;
@@ -215,16 +170,24 @@ export function reviewPattern(patterns: Record<Pattern, VerdictCounts>): Pattern
 }
 
 interface ReplyAttempt {
-  matched: Set<number>;
-  extraCount: number;
+  matched: Map<number, number>;
+  extras: number[];
+}
+
+export interface BeatEvent {
+  atMs: number;
+  verdict: Verdict;
+  errorMs: number | null;
 }
 
 export class Judge {
   readonly chart: Chart;
   readonly decisions: (Decision | null)[];
-  private readonly offsetMs: number;
-  private readonly attempts = new Map<ReplyTurn, ReplyAttempt>();
+  private offsetMs: number;
+  private readonly attempts = new Map<Turn, ReplyAttempt>();
   private nextClose = 0;
+  private events: BeatEvent[] = [];
+  private nextRefresh = -Infinity;
 
   constructor(chart: Chart, offsetMs = 0) {
     this.chart = chart;
@@ -232,7 +195,7 @@ export class Judge {
     this.decisions = chart.phrases.map(() => null);
     for (const { turns } of chart.phrases) {
       for (const turn of turns) {
-        if (isReply(turn) && !turn.demonstration) this.attempts.set(turn, { matched: new Set(), extraCount: 0 });
+        this.attempts.set(turn, { matched: new Map(), extras: [] });
       }
     }
   }
@@ -241,7 +204,53 @@ export class Judge {
     return this.decisions.filter((decision) => decision?.verdict === 'hit').length;
   }
 
-  replyNote(turn: ReplyTurn, index: number, songMs: number): 'hit' | 'miss' | null {
+  /** Replay a whole phrase, including both turns of a relay. Prior errors stay calibrated as played. */
+  rewind(phrase: Phrase, offsetMs: number): void {
+    this.advance(phrase.startMs);
+    this.offsetMs = offsetMs;
+    this.nextClose = phrase.index;
+    this.decisions.fill(null, phrase.index);
+    for (const [turn, attempt] of this.attempts) {
+      if (turn.startMs < phrase.startMs) continue;
+      attempt.matched.clear();
+      attempt.extras.length = 0;
+    }
+    this.nextRefresh = -Infinity;
+  }
+
+  /** The HUD and the final score share this ordered timeline. Rebuild only on input or a deadline. */
+  beats(songMs: number): readonly BeatEvent[] {
+    const time = songMs - this.offsetMs;
+    if (time < this.nextRefresh) return this.events;
+    this.nextRefresh = Infinity;
+    const events: BeatEvent[] = [];
+    for (const phrase of this.chart.phrases) {
+      for (const turn of phrase.turns) {
+        const { matched, extras } = this.attempts.get(turn)!;
+        // A later hit already belongs to a new combo if an earlier note was skipped,
+        // even when that earlier note is still within its event-delivery grace period.
+        let laterHit = false;
+        for (let index = turn.targetsMs.length - 1; index >= 0; index--) {
+          const target = turn.targetsMs[index];
+          const errorMs = matched.get(index);
+          const closes = target + HIT_WINDOW_MS + MISS_GRACE_MS;
+          if (errorMs !== undefined) {
+            events.push({ atMs: target + errorMs, verdict: 'hit', errorMs });
+            laterHit = true;
+          } else if (laterHit || time >= closes || this.decisions[phrase.index]) {
+            events.push({ atMs: target, verdict: 'miss', errorMs: null });
+          } else {
+            this.nextRefresh = Math.min(this.nextRefresh, closes);
+          }
+        }
+        for (const atMs of extras) events.push({ atMs, verdict: 'extra', errorMs: null });
+      }
+    }
+    this.events = events.sort((a, b) => a.atMs - b.atMs);
+    return this.events;
+  }
+
+  replyNote(turn: Turn, index: number, songMs: number): 'hit' | 'miss' | null {
     const attempt = this.attempts.get(turn);
     if (!attempt) return null;
     if (attempt.matched.has(index)) return 'hit';
@@ -250,46 +259,29 @@ export class Judge {
     return songMs - this.offsetMs >= closes ? 'miss' : null;
   }
 
-  beforeAnswer(songMs: number): Turn | null {
-    const correctedMs = songMs - this.offsetMs;
-    const phrase = phraseAt(this.chart, correctedMs);
-    if (!phrase || this.decisions[phrase.index]) return null;
-    const turn = turnAt(phrase, correctedMs);
-    return turn && !turn.demonstration && correctedMs < turn.openMs ? turn : null;
-  }
-
   tap(songMs: number): PressDecision | null {
     const correctedMs = songMs - this.offsetMs;
     for (const phrase of this.chart.phrases) {
       if (this.decisions[phrase.index]) continue;
-      // A downbeat window may start before the handover, even with calibration applied.
-      const turn = phrase.turns.find(({ demonstration, openMs, closeMs }) =>
-        !demonstration && correctedMs >= openMs && correctedMs <= closeMs);
-      if (turn) return this.recordTap(phrase, turn, correctedMs);
+      const turn = phrase.turns.find(({ openMs, closeMs }) =>
+        correctedMs >= openMs && correctedMs <= closeMs);
+      if (turn) return this.recordTap(turn, correctedMs);
     }
     return null;
   }
 
-  private recordTap(phrase: Phrase, turn: Turn, correctedMs: number): PressDecision {
-    if (isReply(turn)) {
-      const attempt = this.attempts.get(turn)!;
-      const note = turn.targetsMs.findIndex((target) =>
-        correctedMs >= target - HIT_WINDOW_MS && correctedMs <= target + HIT_WINDOW_MS);
-      if (note >= 0 && !attempt.matched.has(note)) {
-        attempt.matched.add(note);
-        return { phrase, turn, verdict: 'hit', targetIndex: note, errorMs: correctedMs - turn.targetsMs[note] };
-      }
-      attempt.extraCount += 1;
-      return { phrase, turn, verdict: 'extra', errorMs: null };
+  private recordTap(turn: Turn, correctedMs: number): PressDecision {
+    this.nextRefresh = -Infinity;
+    const attempt = this.attempts.get(turn)!;
+    const note = turn.targetsMs.findIndex((target) =>
+      correctedMs >= target - HIT_WINDOW_MS && correctedMs <= target + HIT_WINDOW_MS);
+    if (note >= 0 && !attempt.matched.has(note)) {
+      const errorMs = correctedMs - turn.targetsMs[note];
+      attempt.matched.set(note, errorMs);
+      return { turn, verdict: 'hit', targetIndex: note, errorMs };
     }
-
-    const target = turn.targetsMs[0];
-    let verdict: PressVerdict = 'hit';
-    if (correctedMs < target - HIT_WINDOW_MS) verdict = 'early';
-    if (correctedMs > target + HIT_WINDOW_MS) verdict = 'late';
-    const decision = { phrase, turn, verdict, errorMs: correctedMs - target };
-    this.decisions[phrase.index] = decision;
-    return decision;
+    attempt.extras.push(correctedMs);
+    return { turn, verdict: 'extra', errorMs: null };
   }
 
   advance(songMs: number): Decision[] {
@@ -299,19 +291,15 @@ export class Judge {
       const phrase = this.chart.phrases[this.nextClose];
       if (correctedMs < phrase.turns.at(-1)!.closeMs + MISS_GRACE_MS) break;
       this.nextClose += 1;
-      const scored = phrase.turns.filter((turn) => !turn.demonstration);
-      if (scored.length === 0 || this.decisions[phrase.index]) continue;
-      const decision: Decision = { phrase, verdict: 'miss', errorMs: null };
-      const replies = scored.filter(isReply).map((turn): ReplyOutcome => {
-        const { matched, extraCount } = this.attempts.get(turn)!;
-        return { missedIndices: turn.targetsMs.flatMap((_, index) => matched.has(index) ? [] : [index]), extraCount };
+      const replies = phrase.turns.map((turn): ReplyOutcome => {
+        const { matched, extras } = this.attempts.get(turn)!;
+        return { missedIndices: turn.targetsMs.flatMap((_, index) => matched.has(index) ? [] : [index]), extraCount: extras.length };
       });
-      if (replies.length) {
-        decision.replies = replies;
-        if (replies.some(({ extraCount }) => extraCount > 0)) decision.verdict = 'extra';
-        else if (replies.every(({ missedIndices }) => missedIndices.length === 0)) decision.verdict = 'hit';
-      }
+      const verdict = replies.some(({ extraCount }) => extraCount > 0) ? 'extra'
+        : replies.some(({ missedIndices }) => missedIndices.length > 0) ? 'miss' : 'hit';
+      const decision: Decision = { phrase, verdict, replies };
       this.decisions[phrase.index] = decision;
+      this.nextRefresh = -Infinity;
       finished.push(decision);
     }
     return finished;
@@ -330,9 +318,9 @@ export function songTimeMs(eventMs: number, startSeconds: number, anchor: Output
 export function calibrationOffset(taps: readonly number[]): number | null {
   const offsets = new Map<number, number>();
   for (const time of taps) {
-    const beat = Math.round(time / BEAT_MS);
-    const offset = time - beat * BEAT_MS;
-    if (beat < 0 || beat >= CALIBRATION_BEATS || Math.abs(offset) > BEAT_MS * 0.45) continue;
+    const beat = calibrationTimes.findIndex(at => Math.abs(time - at) <= BEAT_MS * 0.45);
+    if (beat < 0) continue;
+    const offset = time - calibrationTimes[beat];
     if (!offsets.has(beat)) offsets.set(beat, offset);
   }
   if (offsets.size < 8) return null;

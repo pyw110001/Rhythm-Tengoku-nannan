@@ -8,11 +8,9 @@ const referenceHeight = 941;
 // Eye and nose landmarks on the approved expression sheet, followed by the head motion in sprite pixels.
 const smileEyes = [[1206, 143], [1315, 133]];
 const expressions = {
-  smile: { eyes: smileEyes, nose: [1268, 154], rise: -1, tilt: -0.026, ears: [0, -2], lids: 11 },
-  puzzled: { eyes: [[387, 606], [475, 597]], nose: [440, 623], rise: 0, tilt: -0.072, ears: [0, 3] },
-  missed: { eyes: [[1239, 631], [1324, 643]], nose: [1287, 666], rise: 3, tilt: 0.061, ears: [4, 3] },
-  'tap-smile': { eyes: smileEyes, nose: [1268, 154], rise: 0, tilt: -0.012, ears: [0, -3], lids: 12 },
-  'tap-extra': { rise: 0, tilt: 0.011, ears: [3, 3], gaze: [0.8, 0.7] },
+  smile: { eyes: smileEyes, nose: [1268, 154], rise: -2, tilt: -0.032, ears: [-1, -3], lids: 12 },
+  puzzled: { eyes: [[387, 606], [475, 597]], nose: [440, 623], rise: -1, tilt: -0.13, ears: [-2, 5], gasp: true },
+  missed: { eyes: [[1239, 631], [1324, 643]], nose: [1287, 666], rise: 5, tilt: 0.073, ears: [8, 5] },
 };
 
 export function readExpressionSheet(path) {
@@ -33,9 +31,9 @@ function faceRegions(frame, expression) {
   const eyes = [frame.marks[3], frame.marks[4]];
   const [noseX, noseY] = frame.marks[5];
   return [
-    { at: eyes[0], source: expression.eyes?.[0], radius: [12.5, expression.lids ?? 8.5] },
-    { at: eyes[1], source: expression.eyes?.[1], radius: [12.5, expression.lids ?? 8.5] },
-    { at: [noseX, noseY + 4], source: expression.nose?.map((n, i) => n + 13 * i), radius: [10, 8] },
+    { at: eyes[0], source: expression.eyes[0], radius: [12.5, expression.lids ?? 8.5] },
+    { at: eyes[1], source: expression.eyes[1], radius: [12.5, expression.lids ?? 8.5] },
+    { at: [noseX, noseY + 4], source: expression.nose.map((n, i) => n + 13 * i), radius: [10, 8] },
   ];
 }
 
@@ -46,7 +44,7 @@ export function bakeExpression(sheet, frame, mood, level) {
   const leftEye = regions[0].at;
   const rightEye = regions[1].at;
   const eyeSpan = rightEye[0] - leftEye[0];
-  const portraitScale = expression.eyes ? (expression.eyes[1][0] - expression.eyes[0][0]) / eyeSpan : 1;
+  const portraitScale = (expression.eyes[1][0] - expression.eyes[0][0]) / eyeSpan;
   const rgba = Buffer.from(frame.rgba);
   const headBottom = Math.round(frame.marks[5][1] + 29);
 
@@ -66,7 +64,6 @@ export function bakeExpression(sheet, frame, mood, level) {
       let nearest;
       let influence = 0;
       for (const region of regions) {
-        if (!region.source && region === regions[2]) continue;
         const u = (sx - region.at[0]) / region.radius[0];
         const v = (sy - region.at[1]) / region.radius[1];
         const weight = 1 - ease((Math.hypot(u, v) - 0.65) / 0.35);
@@ -76,21 +73,20 @@ export function bakeExpression(sheet, frame, mood, level) {
       }
       if (!nearest) continue;
 
-      if (expression.gaze) {
-        const [gazeX, gazeY] = expression.gaze;
-        const gaze = spritePixel(sx - gazeX * strength, sy - gazeY * strength);
-        if (gaze < 0 || !frame.rgba[gaze + 3]) continue;
-        for (let c = 0; c < 3; c += 1) {
-          rgba[dest + c] = Math.round(rgba[dest + c] * (1 - influence) + frame.rgba[gaze + c] * influence);
+      if (expression.gasp && nearest === regions[2]) {
+        const dx = sx - nearest.at[0], dy = sy - nearest.at[1] - 3.5;
+        if (Math.hypot(dx / (1.7 + strength), dy / (1.8 + strength)) < 1) {
+          rgba.set(dy > 0.8 ? [157, 91, 89] : [66, 38, 35], dest);
+          continue;
         }
-        continue;
       }
 
       const [px, py] = nearest.source;
       const refX = Math.round(px + (sx - nearest.at[0]) * portraitScale);
       const refY = Math.round(py + (sy - nearest.at[1]) * portraitScale);
       const source = (refY * referenceWidth + refX) * 4;
-      const mix = influence * (level === expressionLevels ? 1 : 0.64) * (expression.blend ?? 1);
+      // Keep pixel contours sharp at every strength. Only the ear and head motion ramps.
+      const mix = influence;
       for (let c = 0; c < 3; c += 1) {
         rgba[dest + c] = Math.round(rgba[dest + c] * (1 - mix) + sheet[source + c] * mix);
       }

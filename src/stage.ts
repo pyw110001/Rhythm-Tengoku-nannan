@@ -41,6 +41,7 @@ export interface Frame {
   echoCue: boolean;
   waitCue: boolean;
   sparkMs: number | null;
+  sparkGrade: 'great' | 'perfect';
   missLight: number;
   windows: readonly number[];
   windowGlints: readonly number[];
@@ -200,7 +201,7 @@ export class WorkshopStage {
 
   async load(): Promise<void> {
     const loader = new TextureLoader();
-    const textures = await Promise.all(['workshop.png', 'lamp-on.png', 'mallow-atlas.png'].map(async (file) => {
+    const textures = await Promise.all(['workshop.webp', 'lamp-on.webp', 'mallow-atlas.webp'].map(async (file) => {
       const texture = await loader.loadAsync(`${import.meta.env.BASE_URL}art/${file}`);
       texture.colorSpace = SRGBColorSpace;
       texture.magFilter = NearestFilter;
@@ -249,7 +250,7 @@ export class WorkshopStage {
       window.material.uniforms.rimLevel.value = Math.max(glintLevel, endingLevel);
       window.material.uniforms.rimProgress.value = frame.reducedMotion ? -1 : endingLevel > glintLevel ? finale : glint;
     }
-    this.drawSparks(frame.sparkMs);
+    this.drawSparks(frame.sparkMs, frame.sparkGrade);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -287,16 +288,16 @@ export class WorkshopStage {
     mesh.visible = strength > 0;
   }
 
-  private drawSparks(elapsedMs: number | null) {
+  private drawSparks(elapsedMs: number | null, grade: Frame['sparkGrade']) {
     const visible = elapsedMs !== null && elapsedMs >= 0 && elapsedMs < 214;
     const progress = (elapsedMs ?? 0) / 214;
     for (let i = 0; i < this.sparks.length; i += 1) {
       const spark = this.sparks[i];
-      spark.visible = visible;
-      if (!visible) continue;
+      spark.visible = visible && (grade === 'perfect' || i % 2 === 0);
+      if (!spark.visible) continue;
       const [dx, dy, scale] = sparkPaths[i];
       const travel = 0.84 + (1 - (1 - progress) ** 2) * 1.44;
-      const size = Math.max(3, scale * 1.69 - progress * 5);
+      const size = Math.max(3, scale * (grade === 'perfect' ? 2.2 : 1.55) - progress * 5);
       const x = 846 + dx * travel;
       const y = 680 + dy * travel + progress ** 2 * 24;
       this.placeArt(spark, x, y, size, size);

@@ -1,4 +1,4 @@
-import { ease, mallowAtlas } from '../src/motion.ts';
+import { ease, expressionLevels, mallowAtlas } from '../src/motion.ts';
 import { bakeExpression } from './mallow-expressions.mjs';
 
 const { width, height } = mallowAtlas;
@@ -108,7 +108,7 @@ function irisPixel(rgba, at) {
 }
 
 export function createPoseBaker(sheet, idle) {
-  const smile = bakeExpression(sheet, idle, 'smile', 2);
+  const smile = bakeExpression(sheet, idle, 'smile', expressionLevels);
   return (name, amount, frame = idle, weight = 1) => {
     const [from, to] = motions[name];
     const style = Object.fromEntries(Object.keys(neutral).map((key) => [key, (from[key] + (to[key] - from[key]) * amount) * weight]));

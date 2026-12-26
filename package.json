@@ -1,12 +1,13 @@
 {
   "name": "mallow-night-lamp-workshop",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "engines": { "node": ">=24" },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "test": "node --test tests/rhythm.test.ts tests/motion.test.ts",
+    "art": "node scripts/pack-art.mjs && node scripts/bake-mallow-atlas.mjs art-source/mallow/idle.png art-source/mallow/low.png art-source/mallow/poised.png art-source/mallow/contact.png art-source/mallow/expressions.png",
+    "test": "node --test tests/*.test.ts",
     "build": "tsc -p tsconfig.json && vite build --base=./",
     "preview": "vite preview --host 127.0.0.1"
   },

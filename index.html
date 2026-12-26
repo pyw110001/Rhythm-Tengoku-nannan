@@ -4,9 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#100e1d" />
-    <meta name="description" content="听两声提示，再等一拍。和 Mallow 一起点亮窗外的夜灯。" />
+    <meta name="description" content="听着《月光猫步》，和 Mallow 轮流拍铜钮，点亮窗外的夜灯。" />
     <link rel="icon" href="data:," />
-    <link rel="preload" href="%BASE_URL%art/title-plaque.png" as="image" />
+    <link rel="preload" href="%BASE_URL%art/mallow-atlas.webp" as="image" crossorigin="anonymous" />
+    <link rel="preload" href="%BASE_URL%art/title-plaque.webp" as="image" />
     <title>Mallow 的夜灯工坊</title>
   </head>
   <body>
@@ -18,12 +19,16 @@
             <span aria-hidden="true"></span>
           </button>
           <kbd class="space" aria-label="空格键">SPACE</kbd>
+          <div class="beat-feedback" aria-hidden="true">
+            <span class="combo" hidden></span>
+            <div class="judgement" hidden><strong></strong><small></small></div>
+          </div>
           <div class="street-score" hidden>
             <div class="street-windows" aria-hidden="true"></div>
             <div class="street-label">已点亮 <b>00</b> / 16</div>
           </div>
           <div class="conductor">
-            <div class="beat-guide" aria-hidden="true" hidden><i></i><i></i><i></i></div>
+            <div class="beat-guide" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
             <div class="practice-tip" role="status" hidden></div>
           </div>
         </div>

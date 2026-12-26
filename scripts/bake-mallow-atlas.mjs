@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-  ease, expressionClips, expressionLevels, expressionTile, mallowAtlas, poseClips, poseTile,
-  replyStrokeKinds, replyStrokeLooks, replyStrokeSteps, replyStrokeTile, strikeFrame,
+  ease, expressionLevels, expressionTile, expressiveBodies, mallowAtlas, moods, poseClips, poseTile,
+  replyStrokeKinds, replyStrokeSteps, replyStrokeTile, strikeFrame,
 } from '../src/motion.ts';
 import { bakeExpression, readExpressionSheet } from './mallow-expressions.mjs';
 import { createPoseBaker } from './mallow-poses.mjs';
@@ -303,15 +303,6 @@ for (const frame of new Set(frames)) {
 }
 
 const sheet = readExpressionSheet(files[4]);
-for (const { mood, first, last } of expressionClips) {
-  for (let body = first; body <= last; body += 1) {
-    for (let level = 1; level <= expressionLevels; level += 1) {
-      const rgba = bakeExpression(sheet, frames[body], mood, level);
-      trim(rgba);
-      frames[expressionTile(mood, body, level)] = { rgba };
-    }
-  }
-}
 const bakePose = createPoseBaker(sheet, idle);
 for (const { name, frames: steps } of poseClips) {
   for (let i = 0; i <= steps; i += 1) {
@@ -331,12 +322,19 @@ for (const kind of replyStrokeKinds) {
     const progress = step / replyStrokeSteps;
     const approved = frames[strokeKeys[step]];
     const pose = bakePose(kind === 'relay' ? 'crouch' : 'ready', 1, approved, 1 - ease(progress / .75));
-    for (const look of replyStrokeLooks) {
-      const mood = look === 'hit' ? 'tap-smile' : 'tap-extra';
-      const rgba = look === 'body' ? pose.rgba : bakeExpression(sheet, pose, mood, look === 'hit' ? expressionLevels : 1);
+    trim(pose.rgba);
+    grounded(pose.rgba, rest);
+    frames[replyStrokeTile(kind, progress)] = pose;
+  }
+}
+
+for (const body of expressiveBodies) {
+  for (const mood of moods) {
+    for (let level = 1; level <= expressionLevels; level++) {
+      const rgba = bakeExpression(sheet, frames[body], mood, level);
       trim(rgba);
       grounded(rgba, rest);
-      frames[replyStrokeTile(kind, progress, look)] = { rgba };
+      frames[expressionTile(mood, body, level)] = { rgba };
     }
   }
 }
@@ -362,9 +360,9 @@ frames.forEach(({ rgba }, index) => {
   }
 });
 
-const destination = fileURLToPath(new URL('../public/art/mallow-atlas.png', import.meta.url));
+const destination = fileURLToPath(new URL('../public/art/mallow-atlas.webp', import.meta.url));
 execFileSync('ffmpeg', [
   '-v', 'error', '-y', '-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', `${atlasWidth}x${atlasHeight}`,
-  '-i', 'pipe:0', '-frames:v', '1', destination,
+  '-i', 'pipe:0', '-frames:v', '1', '-c:v', 'libwebp', '-lossless', '1', '-compression_level', '6', destination,
 ], { input: atlas });
 console.log(`Baked ${frameCount} complete Mallow frames at ${width}×${height}.`);

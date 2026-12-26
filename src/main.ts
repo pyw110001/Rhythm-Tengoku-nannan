@@ -2,31 +2,32 @@ import '@fontsource/pixelify-sans/latin-700.css';
 import './style.css';
 import { WorkshopAudio } from './audio.ts';
 import {
-  BAR_MS, BEAT_MS, CALIBRATION_BEATS, CHALLENGE, COUNT_IN_BEATS, EASY_CHALLENGE, Judge, MAX_CALIBRATION_MS,
-  MISS_GRACE_MS, PRACTICE, PRACTICE_A, PRACTICE_B, PRACTICE_EASY_ECHO, PRACTICE_ECHO, PRACTICE_RELAY,
-  calibrationOffset, isReply, phraseAt, reviewPattern, summarize, turnAt,
+  BAR_MS, BEAT_MS, CALIBRATION_BEATS, CALIBRATION_DURATION_MS, CHALLENGE, COUNT_IN_BEATS, EASY_CHALLENGE, Judge, MAX_CALIBRATION_MS,
+  PRACTICE, PRACTICE_BAR, PRACTICE_FILL, PRACTICE_PAIR, PRACTICE_STOP,
+  barStartMs, calibrationOffset, calibrationTimes, phraseAt, reviewPattern, summarize, turnAt,
 } from './rhythm.ts';
-import type { Chart, Decision, Difficulty, Phrase, ReplyTurn, SingleTurn, Turn, Verdict } from './rhythm.ts';
-import { GUIDE_LEAD_MS, guideMark, replyPhase, showTargets } from './guidance.ts';
-import type { ReplyPhase } from './guidance.ts';
+import type { BeatEvent, Chart, Decision, Difficulty, Phrase, Turn } from './rhythm.ts';
+import { guideState, instructions } from './guidance.ts';
 import {
-  CONTACT_MS, ECHO_HOLD_MS, ECHO_REBOUND_MS, REST, countInTile, ease, echoDemoStrike, echoTile, echoTravel,
-  idleTile, mallowFrame, reactionTile, resultTile, strikeDuration,
+  PREPARE_MS, REBOUND_MS, REST, callAge, countInTile, ease, grooveTile, idleTile, poseTile, reactionAge,
+  reactionTile, recoil, resultTile,
 } from './motion.ts';
-import type { EchoResolution, EchoStrike, Reaction } from './motion.ts';
+import type { Resolution, Strike } from './motion.ts';
 import { createShowFrame, sampleMenu, sampleShow } from './show.ts';
 import { WorkshopStage } from './stage.ts';
 import type { Frame } from './stage.ts';
-import { button, challengeResult, difficultyMenu, difficultyNames, panel, patternNames, practiceResult, titleMenu } from './menus.ts';
+import { BeatFeedback } from './feedback.ts';
+import { gradeFor, recordBest, scoreBeats } from './score.ts';
+import { button, challengeResult, difficultyMenu, difficultyNames, panel, practiceResult, titleMenu } from './menus.ts';
 
 const charts = {
-  practice: PRACTICE, 'practice-a': PRACTICE_A, 'practice-b': PRACTICE_B,
-  'practice-echo': PRACTICE_ECHO, 'practice-easy-echo': PRACTICE_EASY_ECHO, 'practice-relay': PRACTICE_RELAY,
+  practice: PRACTICE, 'practice-pair': PRACTICE_PAIR, 'practice-bar': PRACTICE_BAR,
+  'practice-fill': PRACTICE_FILL, 'practice-stop': PRACTICE_STOP,
   easy: EASY_CHALLENGE, advanced: CHALLENGE,
 };
 type RoundMode = keyof typeof charts;
 type Mode = RoundMode | 'calibration';
-type ChartRound = { mode: RoundMode; chart: Chart; judge: Judge };
+type ChartRound = { mode: RoundMode; chart: Chart; judge: Judge; from: Phrase };
 type Round = ChartRound | { mode: 'calibration'; taps: number[] };
 type Screen = 'loading' | 'welcome' | 'difficulty' | 'arming' | 'playing' | 'paused' | 'practice-done'
   | 'result' | 'calibrated' | 'error';
@@ -37,6 +38,7 @@ const stageElement = document.querySelector<HTMLElement>('.stage')!;
 const canvas = document.querySelector<HTMLCanvasElement>('#workshop')!;
 const overlay = document.querySelector<HTMLElement>('.overlay')!;
 const controls = document.querySelector<HTMLElement>('.controls')!;
+const feedback = new BeatFeedback(controls);
 const countIn = document.querySelector<HTMLElement>('.count-in')!;
 const practiceTip = document.querySelector<HTMLElement>('.practice-tip')!;
 const beatGuide = document.querySelector<HTMLElement>('.beat-guide')!;
@@ -46,6 +48,7 @@ const litCount = streetScore.querySelector('b')!;
 const streetWindows = streetScore.querySelector('.street-windows')!;
 const panes = CHALLENGE.phrases.map(() => streetWindows.appendChild(document.createElement('i')));
 const audio = new WorkshopAudio();
+let preview: AbortController | null = null;
 const storageKey = 'mallow-workshop/offset-ms';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -56,7 +59,7 @@ const workshopShow = createShowFrame();
 const titleShow = createShowFrame();
 const frame: Frame = {
   poseFrame: REST, lamp: 0.45, press: 0, touch: 0,
-  cueOne: 0, cueTwo: 0, echoCue: false, waitCue: false, sparkMs: null, missLight: 0,
+  cueOne: 0, cueTwo: 0, echoCue: false, waitCue: false, sparkMs: null, sparkGrade: 'great', missLight: 0,
   windows: windowLevels, windowGlints, show: null, reducedMotion: false,
 };
 
@@ -64,16 +67,16 @@ let stage: WorkshopStage;
 let screen: Screen = 'loading';
 let menuStart = 0;
 let round: Round | null = null;
-let reaction: Reaction | null = null;
-const echoStrikes: EchoStrike[] = [];
-let echoResolution: (EchoResolution & { text: string }) | null = null;
-let premature: { turn: Turn; untilMs: number } | null = null;
+let checkpoint: ChartRound | null = null;
+let strike: Strike | null = null;
+let resolution: Resolution | null = null;
 let restartMode: Mode = 'practice';
 let lastGameMode: RoundMode = restartMode;
 let calibrationReturn: 'welcome' | 'paused' = 'welcome';
-let resultShow: { at: number; hits: number; chart: Chart } | null = null;
+let resultShow: { at: number; hits: number; chart: Chart; lastBeat?: BeatEvent } | null = null;
 let sequence = 0;
 let contextLost = false;
+let interruptedPanel: { screen: Screen; content: string } | null = null;
 let offsetMs = readOffset();
 
 function readOffset(): number {
@@ -89,18 +92,47 @@ function signed(value: number) {
   return value > 0 ? `+${value}` : String(value);
 }
 
-function setHint(element: HTMLElement, value: string, phase?: ReplyPhase) {
+function setHint(element: HTMLElement, value: string, phase?: 'call' | 'reply') {
   if (element.dataset.phase !== phase) {
     if (phase) element.dataset.phase = phase;
     else delete element.dataset.phase;
   }
-  element.hidden = value.length === 0;
+  const hidden = value.length === 0;
+  if (element.hidden !== hidden) element.hidden = hidden;
   if (element.textContent !== value) element.textContent = value;
 }
 
+async function togglePreview(button: HTMLButtonElement) {
+  if (preview) {
+    preview.abort();
+    return;
+  }
+  const session = new AbortController();
+  preview = session;
+  const reset = () => {
+    preview = null;
+    button.textContent = '试听';
+    button.setAttribute('aria-pressed', 'false');
+  };
+  session.signal.addEventListener('abort', reset, { once: true });
+  button.textContent = '停止';
+  button.setAttribute('aria-pressed', 'true');
+  try {
+    await audio.preview(session.signal);
+    if (!session.signal.aborted) reset();
+  } catch (error) {
+    if (session.signal.aborted) return;
+    reset();
+    button.textContent = '重试';
+    console.error('Music preview failed', error);
+  }
+}
+
 function show(next: Screen, content = '', focus = true) {
+  preview?.abort();
   screen = next;
   stageElement.dataset.screen = next;
+  stageElement.toggleAttribute('data-curtain', next === 'result' && !reducedMotion.matches);
   stageElement.dataset.keyDown = 'false';
   controls.hidden = next !== 'playing';
   overlay.hidden = content.length === 0;
@@ -110,13 +142,15 @@ function show(next: Screen, content = '', focus = true) {
   beatGuide.hidden = true;
   streetScore.hidden = next !== 'playing' || !round || !isChallenge(round.mode);
   if (!streetScore.hidden) {
-    litCount.textContent = '00';
-    for (const pane of panes) pane.removeAttribute('data-state');
+    litCount.textContent = String(windowLevels.filter(level => level > 0).length).padStart(2, '0');
+    panes.forEach((pane, index) => pane.dataset.state = windowLevels[index] ? 'lit' : 'dark');
   }
   if (focus) (overlay.querySelector<HTMLButtonElement>('button.gold, .panel button') ?? stageElement).focus({ preventScroll: true });
+  requestPaint();
 }
 
 function welcome() {
+  checkpoint = null;
   menuStart = performance.now();
   clearWindows();
   resultShow = null;
@@ -126,8 +160,13 @@ function welcome() {
 function paused() {
   const next = restartMode === 'calibration' ? '重做校准' : '重开本轮';
   const difficulty = isChallenge(restartMode) ? `${difficultyNames[restartMode]} · ` : '';
-  show('paused', panel('已暂停', `<p>${difficulty}延迟补偿 <span class="digits">${signed(offsetMs)} ms</span></p>`,
-    button('restart', next) + (restartMode === 'calibration' ? '' : button('calibrate', '延迟校准', true))
+  const resume = checkpoint?.mode === restartMode ? checkpoint : null;
+  const detail = resume ? `倒数四拍，从第 ${resume.from.index + 1} 句开头继续` : '可重新开始';
+  const back = restartMode === 'calibration' && calibrationReturn === 'paused'
+    ? button('calibration-return', '返回暂停', true) : '';
+  show('paused', panel('已暂停', `<p>${difficulty}${detail} · 延迟补偿 <span class="digits">${signed(offsetMs)} ms</span></p>`,
+    (resume ? button('resume', '继续游戏') : '') + button('restart', next, !!resume)
+      + (restartMode === 'calibration' ? back : button('calibrate', '延迟校准', true))
       + button('title', '回到标题', true)));
 }
 
@@ -138,38 +177,55 @@ function clearWindows() {
 }
 
 function clearMotion() {
-  reaction = null;
-  echoStrikes.length = 0;
-  echoResolution = null;
-  premature = null;
+  strike = null;
+  resolution = null;
 }
 
-async function start(mode: Mode) {
+async function start(mode: Mode, resume = false) {
   if (screen === 'arming' || screen === 'playing' || contextLost) return;
   const attempt = ++sequence;
   restartMode = mode;
-  if (mode !== 'calibration') lastGameMode = mode;
+  if (mode !== 'calibration') {
+    lastGameMode = mode;
+    if (!resume) checkpoint = null;
+  }
+  const saved = checkpoint?.mode === mode ? checkpoint : null;
   clearWindows();
   clearMotion();
+  feedback.reset();
   resultShow = null;
   show('arming', panel('准备开灯', '<p>正在启动音频…</p>'), false);
 
   try {
     await audio.unlock();
     if (attempt !== sequence) return;
-    const recording = isChallenge(mode) ? await audio.loadChallengeMusic() : undefined;
+    const music = await audio.prepareMusic();
     if (attempt !== sequence) return;
     if (document.hidden) {
       paused();
       return;
     }
     if (mode === 'calibration') {
-      audio.playCalibration();
+      audio.play(music, { sourceStartMs: 0, durationMs: CALIBRATION_DURATION_MS });
       round = { mode, taps: [] };
     } else {
       const chart = charts[mode];
-      audio.playChart(chart, recording);
-      round = { mode, chart, judge: new Judge(chart, offsetMs) };
+      const from = saved?.from ?? chart.phrases[0];
+      const judge = saved?.judge ?? new Judge(chart, offsetMs);
+      if (saved) {
+        judge.rewind(from, offsetMs);
+        feedback.reset(judge.beats(from.startMs));
+        if (isChallenge(mode)) {
+          judge.decisions.forEach((decision, index) => {
+            if (decision?.verdict !== 'hit') return;
+            windowStarts[index] = 0;
+            windowLevels[index] = 1;
+          });
+        }
+      }
+      audio.play(music, chart, from.startMs);
+      round = { mode, chart, judge, from };
+      checkpoint = null;
     }
     show('playing');
     stageElement.focus({ preventScroll: true });
@@ -183,8 +239,14 @@ async function start(mode: Mode) {
 }
 
 function interrupt() {
+  preview?.abort();
   if (!round && screen !== 'arming') return;
   sequence += 1;
+  if (round && round.mode !== 'calibration') {
+    const time = Math.max(round.from.startMs, audio.position());
+    const from = phraseAt(round.chart, time) ?? round.chart.phrases.at(-1)!;
+    checkpoint = { ...round, from };
+  }
   audio.stop();
   round = null;
   clearMotion();
@@ -207,7 +269,7 @@ function finish(run: Round, now: number) {
       }
     }
     const detail = measured === null
-      ? '<p>跟拍次数不足。跟着节拍声再试一次。</p>'
+      ? '<p>跟拍次数不足。请跟着低音和刷鼓，每拍按一次空格。</p>'
       : `<p>本轮延迟补偿 <span class="digits">${signed(offsetMs)} ms</span></p>`;
     show('calibrated', panel('跟拍校准', detail,
       button('calibration-return', calibrationReturn === 'welcome' ? '回到标题' : '返回暂停') + button('restart', '再校准', true)));
@@ -215,78 +277,73 @@ function finish(run: Round, now: number) {
   }
 
   const { total, patterns } = summarize(run.judge.decisions);
+  const beats = run.judge.beats(run.chart.durationMs);
+  const score = scoreBeats(beats);
+  resultShow = { at: now, hits: total.hit, chart: run.chart, lastBeat: beats.at(-1) };
   if (!isChallenge(run.mode)) {
-    show('practice-done', practiceResult(patterns, run.mode === 'practice-easy-echo'));
+    show('practice-done', practiceResult(patterns, score));
     return;
   }
 
   windowLevels.forEach((_, index) => {
     windowLevels[index] = run.judge.decisions[index]?.verdict === 'hit' ? 1 : 0;
   });
-  resultShow = { at: now, hits: total.hit, chart: run.chart };
-  show('result', challengeResult(run.mode, total, run.chart.phrases.length, patterns, reviewPattern(patterns)));
+  const best = recordBest(run.mode, score.score);
+  show('result', challengeResult(run.mode, total, run.chart.phrases.length, patterns, reviewPattern(patterns), score, best));
 }
 
 function tap(eventMs: number) {
   if (!round) return;
   const songMs = audio.position(eventMs);
   if (round.mode === 'calibration') {
-    if (songMs >= -BEAT_MS * 0.45 && songMs < BEAT_MS * CALIBRATION_BEATS) round.taps.push(songMs);
+    if (songMs >= -BEAT_MS * 0.45 && songMs < CALIBRATION_DURATION_MS) round.taps.push(songMs);
     return;
   }
 
+  if (songMs < round.from.startMs || songMs >= round.chart.durationMs) return;
+  // Feedback belongs to the physical key press, independent of timing or score.
+  audio.playTap();
   const decision = round.judge.tap(songMs);
-  if (!decision) {
-    const turn = isChallenge(round.mode) ? null : round.judge.beforeAnswer(songMs);
-    if (turn) premature = { turn, untilMs: audio.position() + 540 };
-    return;
-  }
-  premature = null;
-  const { phrase, turn, verdict } = decision;
-  const now = audio.position();
-  if (isReply(turn)) {
-    const previous = echoStrikes.at(-1);
-    const prior = previous?.turn === turn ? previous : null;
-    if (!prior) echoStrikes.length = 0;
-    // Keep each audible strike visible when two real presses arrive during the same downstroke.
-    const startedMs = prior ? Math.max(now, prior.impactMs + ECHO_HOLD_MS) : now;
-    const requestedImpact = Math.max(now + CONTACT_MS, startedMs + ECHO_HOLD_MS);
-    const impactMs = audio.feedbackAt(verdict === 'hit' ? 'tap' : 'echo-extra', requestedImpact);
-    const from = echoTravel(turn, startedMs, prior);
-    echoStrikes.push({ turn, verdict: verdict === 'hit' ? 'hit' : 'extra',
-      targetIndex: decision.targetIndex, from, startedMs, impactMs });
-  } else {
-    const impactMs = audio.feedbackAt(verdict === 'hit' ? 'lamp' : 'wrong', now + strikeDuration(verdict));
-    reaction = { turn, verdict, startedMs: now, impactMs };
-    if (verdict === 'hit' && isChallenge(round.mode)) windowStarts[phrase.index] = impactMs;
-  }
+  if (!decision) return;
+  strike = { turn: decision.turn, impactMs: songMs, verdict: decision.verdict,
+    grade: decision.verdict === 'hit' ? gradeFor(decision.errorMs) : undefined };
 }
 
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
-const cuePulse = (age: number) => age >= 0 && age < 155 ? clamp((155 - age) / 55) : 0;
 const missFade = (age: number) => ease(age / 44) * (1 - ease((age - 74) / 185));
-const feedbackWords: Record<Verdict, string> = {
-  hit: '点亮了', early: '按早了', late: '按晚了', miss: '漏拍', extra: '多按',
-};
 
 function applyDecision(decision: Decision, active: Turn | null, mode: RoundMode, songMs: number) {
   const { phrase, verdict } = decision;
   const turn = phrase.turns.at(-1)!;
-  if (!isReply(turn)) {
-    if (turn === active && verdict === 'miss') reaction = { turn, verdict, startedMs: songMs };
-    return;
-  }
-  if (verdict === 'early' || verdict === 'late') return;
-  const last = echoStrikes.at(-1);
-  const reboundEnd = last?.turn === turn ? last.impactMs + ECHO_REBOUND_MS : songMs;
-  const readyMs = Math.max(songMs, reboundEnd);
-  const visible = turn === active && readyMs < turn.endMs;
-  const startedMs = visible && verdict === 'hit' ? audio.feedbackAt('lamp', readyMs) : visible ? readyMs : songMs;
-  if (verdict === 'hit' && isChallenge(mode)) windowStarts[phrase.index] = startedMs;
-  if (visible && startedMs < turn.endMs) {
-    const missed = decision.replies?.some(({ missedIndices }) => missedIndices.length > 0) ?? false;
-    echoResolution = { turn, verdict, startedMs, missed, text: echoResultText(decision) };
-  }
+  if (verdict === 'hit' && isChallenge(mode)) windowStarts[phrase.index] = songMs;
+  if (turn !== active) return;
+  const startedMs = strike?.turn === turn ? Math.max(songMs, strike.impactMs + REBOUND_MS) : songMs;
+  resolution = { turn, verdict, startedMs };
+}
+
+let ready = false;
+let pendingFrame: number | null = null;
+let nextMenuFrame = 0;
+
+function requestPaint() {
+  if (!ready || contextLost || document.hidden || pendingFrame !== null) return;
+  pendingFrame = requestAnimationFrame(renderFrame);
+}
+
+function renderFrame(now: number) {
+  pendingFrame = null;
+  if (contextLost || document.hidden) return;
+  const menu = screen === 'welcome' || screen === 'difficulty';
+  if (menu && !reducedMotion.matches) {
+    if (now < nextMenuFrame - 1) return requestPaint();
+    const interval = 1000 / 30;
+    nextMenuFrame = (now - nextMenuFrame >= interval ? now : nextMenuFrame) + interval;
+  } else nextMenuFrame = 0;
+  paint(now);
+  // Stop drawing once the last drill reaction or the final bow has settled.
+  if (round || (menu && !reducedMotion.matches)
+      || (screen === 'practice-done' && resultShow?.lastBeat)
+      || (resultShow && screen === 'result' && now - resultShow.at < 2100)) requestPaint();
 }
 
 function paint(now: number) {
@@ -317,34 +374,39 @@ function paint(now: number) {
       stage.render(frame);
       return;
     }
-    const songMs = audio.position(now);
-    const count = Math.ceil(-songMs / BEAT_MS);
+    const songMs = audio.position();
+    const elapsed = songMs - (round.mode === 'calibration' ? 0 : round.from.startMs);
+    const count = Math.ceil(-elapsed / BEAT_MS);
     const counting = count > 0 && count <= COUNT_IN_BEATS;
     setHint(countIn, counting ? String(count) : '');
     if (round.mode === 'calibration') {
-      const beat = Math.floor(songMs / BEAT_MS);
-      if (beat >= CALIBRATION_BEATS) {
+      if (songMs >= CALIBRATION_DURATION_MS) {
         finish(round, now);
       } else {
-        setHint(practiceTip, `跟着每一声按空格  ${Math.max(0, beat + 1)} / ${CALIBRATION_BEATS}`);
-        if (beat >= 0) frame.cueTwo = cuePulse(songMs - beat * BEAT_MS);
+        let beat = CALIBRATION_BEATS - 1;
+        while (beat >= 0 && songMs < calibrationTimes[beat]) beat--;
+        setHint(practiceTip, `听着音乐每拍按一下  ${beat + 1} / ${CALIBRATION_BEATS}`);
+        if (counting) frame.poseFrame = countInTile(elapsed, frame.reducedMotion);
+        if (beat >= 0) frame.cueTwo = recoil(songMs - calibrationTimes[beat]);
       }
     } else if (songMs >= round.chart.durationMs) {
       for (const decision of round.judge.advance(songMs)) applyDecision(decision, null, round.mode, songMs);
       if (isChallenge(round.mode)) frame.lamp = 0.56;
       finish(round, now);
-    } else if (songMs >= 0) {
+    } else if (elapsed >= 0) {
       const { chart, judge, mode } = round;
       const phrase = phraseAt(chart, songMs)!;
       const turn = turnAt(phrase, songMs)!;
       for (const decision of judge.advance(songMs)) applyDecision(decision, turn, mode, songMs);
-      paintGuide(turn, mode, songMs, judge);
+      const beats = judge.beats(songMs);
+      feedback.paint(beats, songMs);
+      paintGuide(turn, songMs, judge);
       if (isChallenge(mode)) {
         sampleShow(workshopShow, songMs, turn, offsetMs, frame.reducedMotion);
         frame.show = workshopShow;
-        frame.lamp += 0.085 * ease((songMs - 8 * BAR_MS) / (4 * BAR_MS))
-          + 0.13 * ease((songMs - 12 * BAR_MS) / (8 * BAR_MS))
-          + 0.095 * ease((songMs - 20 * BAR_MS) / (4 * BAR_MS));
+        frame.lamp += 0.085 * ease((songMs - barStartMs(9)) / (4 * BAR_MS))
+          + 0.13 * ease((songMs - barStartMs(13)) / (8 * BAR_MS))
+          + 0.095 * ease((songMs - barStartMs(21)) / (4 * BAR_MS));
         let lit = 0;
         for (let i = 0; i < windowStarts.length; i += 1) {
           const windowAge = songMs - windowStarts[i];
@@ -358,18 +420,43 @@ function paint(now: number) {
         const score = String(lit).padStart(2, '0');
         if (litCount.textContent !== score) litCount.textContent = score;
       }
-      if (isReply(turn)) paintEcho(phrase, turn, mode, songMs);
-      else paintSingle(phrase, turn, mode, songMs);
+      const next = turn.endMs - songMs < PREPARE_MS && turn.endMs < chart.durationMs
+        ? turnAt(phraseAt(chart, turn.endMs)!, turn.endMs) : undefined;
+      paintExchange(turn, songMs, next);
+      // Match the latest judgement even during the next windup. Ignore pre-pause history.
+      const latest = beats.at(-1);
+      if (latest && latest.atMs >= round.from.startMs) {
+        const age = reactionAge(latest, songMs, offsetMs);
+        frame.poseFrame = reactionTile(frame.poseFrame, latest, age, frame.reducedMotion);
+        if (latest.verdict === 'miss') frame.missLight = missFade(age);
+      }
     } else if (counting) {
-      frame.poseFrame = countInTile(songMs, frame.reducedMotion);
+      const first = round.from.turns[0];
+      setHint(practiceTip, instructions[first.pattern].call, 'call');
+      frame.poseFrame = countInTile(elapsed, frame.reducedMotion);
+      if (!frame.reducedMotion && first.callMs[0] - songMs < PREPARE_MS) {
+        frame.poseFrame = grooveTile(first, songMs, null, false);
+      }
     }
+  }
+  if (screen === 'practice-done' && resultShow?.lastBeat) {
+    // The last triplet can be judged just milliseconds before the drill ends.
+    // Let its face finish on the report without delaying the controls.
+    const { lastBeat, chart, at } = resultShow;
+    const age = reactionAge(lastBeat, chart.durationMs + now - at, offsetMs);
+    const resting = poseTile('listen', 0);
+    frame.poseFrame = reactionTile(resting, lastBeat, age, frame.reducedMotion);
+    if (frame.poseFrame === resting) resultShow = null;
   }
   if (screen === 'result' && resultShow) {
     const age = Math.max(0, now - resultShow.at);
+    const full = resultShow.hits === resultShow.chart.phrases.length;
+    // Let the sweep reach the last two windows before the report covers them.
+    if (frame.reducedMotion || age >= (full ? 1540 : 620)) stageElement.removeAttribute('data-curtain');
     frame.poseFrame = resultTile(age, resultShow.hits, resultShow.chart.phrases.length, frame.reducedMotion);
     const songMs = resultShow.chart.durationMs + age;
     sampleShow(workshopShow, songMs, null, offsetMs, frame.reducedMotion);
-    if (!frame.reducedMotion && resultShow.hits === resultShow.chart.phrases.length && age < 1540) {
+    if (!frame.reducedMotion && full && age < 1540) {
       workshopShow.comet = (age - 350) / 1190;
     }
     frame.show = workshopShow;
@@ -378,141 +465,58 @@ function paint(now: number) {
   stage.render(frame);
 }
 
-function paintGuide(turn: Turn, mode: RoundMode, songMs: number, judge: Judge) {
-  const guided = showTargets(turn, isChallenge(mode) ? mode : null);
-  const reply = isReply(turn);
+function paintGuide(turn: Turn, songMs: number, judge: Judge) {
+  const phase = songMs < turn.handoffMs ? 'call' : 'reply';
+  setHint(practiceTip, instructions[turn.pattern][phase], phase);
   if (beatGuide.hidden) beatGuide.hidden = false;
+  if (beatGuide.dataset.pattern !== turn.pattern) beatGuide.dataset.pattern = turn.pattern;
   for (const [index, marker] of guideMarks.entries()) {
-    const hidden = reply && index >= turn.targetsMs.length;
+    const note = index >= 4 && index - 4 < turn.targetsMs.length ? judge.replyNote(turn, index - 4, songMs) : null;
+    const state = guideState(turn, index, songMs, note);
+    const hidden = state === 'hidden';
     if (marker.hidden !== hidden) marker.hidden = hidden;
-    if (hidden) continue;
-    const note = reply ? judge.replyNote(turn, index, songMs)
-      : reaction?.turn !== turn ? null : reaction.verdict === 'hit' ? 'hit' : 'miss';
-    const state = guideMark(turn, index, songMs, guided, note);
     if (marker.dataset.beat !== state) marker.dataset.beat = state;
-    if (state === 'lead') {
-      const age = songMs - turn.targetsMs[reply ? index : 0];
-      const scale = frame.reducedMotion ? 1.4 : 1 + 0.74 * -age / GUIDE_LEAD_MS;
-      marker.style.setProperty('--ring-scale', scale.toFixed(2));
-    }
   }
 }
 
-function paintSingle(phrase: Phrase, turn: SingleTurn, mode: RoundMode, songMs: number) {
-  const active = reaction?.turn === turn ? reaction : null;
-  frame.cueOne = cuePulse(songMs - turn.cuesMs[0]);
-  frame.cueTwo = cuePulse(songMs - turn.cuesMs[1]);
-  const target = turn.targetsMs[0];
-  const demoStartsMs = target - CONTACT_MS;
-  const visible: Reaction | null = turn.demonstration && songMs >= demoStartsMs
-    ? { turn, verdict: 'hit', startedMs: demoStartsMs, impactMs: target } : active;
-  const body = mallowFrame(turn, songMs, visible);
-  frame.poseFrame = reactionTile(body, songMs, visible);
-  if (visible?.verdict === 'miss') frame.missLight = missFade(songMs - visible.startedMs);
-  else if (visible) paintImpact(songMs - visible.impactMs, visible.verdict === 'hit', false);
-  if (active) {
-    const word = active.verdict === 'hit' && !isChallenge(mode) ? '跟上了' : feedbackWords[active.verdict];
-    return setHint(practiceTip, word, active.verdict === 'hit' ? 'result' : 'extra');
-  }
-  if (premature?.turn === turn && songMs <= premature.untilMs) return setHint(practiceTip, '先听完两声', 'listen');
-  const listening = songMs < turn.cuesMs[1];
-  const pattern = patternNames[turn.pattern];
-  const text = isChallenge(mode) ? listening ? '听两声' : '等一拍 · 按空格'
-    : turn.demonstration ? `${pattern} · 示范` : `${pattern} · 跟练 ${phrase.index % 4}/3`;
-  setHint(practiceTip, text, listening ? 'listen' : 'answer');
-}
-
-function echoResultText({ verdict, phrase, replies = [] }: Decision): string {
-  if (verdict === 'hit') return phrase.pattern === 'relay' ? '接拍完成' : '复奏完成';
-  const parts: string[] = [];
-  replies.forEach(({ missedIndices, extraCount }, index) => {
-    const round = replies.length > 1 ? `第 ${index + 1} 轮` : '';
-    if (missedIndices.length) parts.push(`${round}漏第 ${missedIndices.map((note) => note + 1).join('、')} 拍`);
-    if (extraCount) parts.push(`${round}多按 ${extraCount} 次`);
-  });
-  return parts.join(' · ') || feedbackWords[verdict];
-}
-
-function paintEcho(phrase: Phrase, turn: ReplyTurn, mode: RoundMode, songMs: number) {
-  const practicing = !isChallenge(mode);
-  const short = turn.pattern === 'relay';
-  const sinceHandoff = songMs - turn.handoffMs;
-  let phase = replyPhase(turn, songMs);
+function paintExchange(turn: Turn, songMs: number, next?: Turn) {
+  const call = recoil(callAge(turn, songMs));
+  const live = strike?.turn === turn ? strike : null;
+  const impact = live ? songMs - live.impactMs : Infinity;
+  const player = recoil(impact);
+  frame.poseFrame = grooveTile(turn, songMs, live, frame.reducedMotion, next);
+  frame.press = Math.max(call, player);
   frame.echoCue = true;
-  if (phase === 'listen') {
-    let pulse = 0;
-    for (const cue of turn.cuesMs) pulse = Math.max(pulse, cuePulse(songMs - cue));
-    frame.cueOne = 0.22 + 0.78 * pulse;
-  } else if (phase === 'ready') {
-    frame.cueTwo = 0.14 + 0.3 * ease(sinceHandoff / (turn.answerMs - turn.handoffMs));
-  } else if (phase === 'waiting') {
-    frame.waitCue = true;
-    frame.cueTwo = 0.82;
-  } else {
-    frame.cueTwo = 0.32 + 0.68 * cuePulse(songMs - turn.targetsMs[0]);
-  }
-  while (echoStrikes.length > 1 && echoStrikes[1].startedMs <= songMs) echoStrikes.shift();
-  const strike = turn.demonstration ? echoDemoStrike(turn, songMs)
-    : echoStrikes[0]?.turn === turn ? echoStrikes[0] : null;
-  const resolution = turn.demonstration
-    ? { turn, verdict: 'hit' as const, missed: false, startedMs: turn.closeMs + MISS_GRACE_MS, text: '示范完成' }
-    : echoResolution?.turn === turn ? echoResolution : null;
-  frame.poseFrame = echoTile(turn, songMs, strike, resolution, frame.reducedMotion);
-  if (strike) paintImpact(songMs - strike.impactMs, strike.verdict === 'hit', true);
-  if (resolution && songMs >= resolution.startedMs) {
-    phase = 'result';
-    const age = songMs - resolution.startedMs;
-    frame.cueTwo *= 1 - ease(age / 190);
-    if (resolution.verdict === 'hit' && !turn.demonstration) {
-      frame.lamp += (1 - frame.lamp) * 0.65 * (1 - ease(age / 370));
-    } else if (resolution.missed) {
-      frame.missLight = missFade(age);
+  frame.cueOne = songMs < turn.handoffMs ? 0.21 + 0.79 * call : 0;
+  frame.cueTwo = songMs >= turn.handoffMs ? 0.36 + 0.64 * player : 0;
+  frame.waitCue = turn.restMs !== undefined && songMs >= turn.restMs;
+
+  if (live?.verdict === 'hit' && impact >= 0) {
+    const grade = live.grade!;
+    const weight = grade === 'perfect' ? 1 : grade === 'great' ? 0.72 : 0.43;
+    frame.lamp += (1 - frame.lamp) * weight * 0.46 * (1 - ease(impact / 205));
+    frame.touch = 1 - ease(impact / 125);
+    if (!frame.reducedMotion && grade !== 'good') {
+      frame.sparkGrade = grade;
+      frame.sparkMs = impact;
     }
   }
 
-  if (resolution && phase === 'result') {
-    setHint(practiceTip, resolution.text, resolution.verdict === 'hit' ? phase : 'extra');
-    return;
-  }
-  if (strike?.verdict === 'extra' && songMs >= strike.impactMs && songMs < strike.impactMs + 190) {
-    setHint(practiceTip, '多按了', 'extra');
-    return;
-  }
-  if (practicing && phase === 'listen' && premature?.turn === turn && songMs <= premature.untilMs) {
-    setHint(practiceTip, '先听完整句', phase);
-    return;
-  }
-  const notes = `${turn.targetsMs.length} 下`;
-  const timing = short ? '本小节接' : '下小节接';
-  const twoTurns = phrase.turns.length > 1 && !phrase.turns.some((item) => item.demonstration);
-  const turnLabel = twoTurns ? `第 ${phrase.turns.indexOf(turn) + 1} 轮 · ` : '';
-  const listen = twoTurns ? `听完接 ${notes}` : `${turn.demonstration ? '示范' : '听木铃'} · ${timing} ${notes}`;
-  const ready = turn.targetsMs[0] > turn.answerMs ? '准备 · 先空半拍' : `准备 · 接 ${notes}`;
-  const label = phase === 'listen' ? listen
-    : phase === 'ready' ? ready
-    : phase === 'waiting' ? `等半拍 · ${notes}`
-    : turn.demonstration ? `看 Mallow ${short ? '接拍' : '复奏'}` : `接拍 · ${notes}`;
-  setHint(practiceTip, turnLabel + label, phase);
-}
-
-function paintImpact(impact: number, hit: boolean, quick: boolean) {
-  if (impact < 0) return;
-  frame.press = (0.77 + 0.23 * ease(impact / 14)) * (1 - ease((impact - (quick ? ECHO_HOLD_MS : 38)) / (quick ? 74 : 100)));
-
-  if (hit) {
-    const flash = quick ? 0.14 * (1 - ease(impact / 138)) : clamp(1 - Math.max(0, impact - 100) / 300);
-    frame.lamp += (1 - frame.lamp) * flash;
-    if (quick) frame.touch = 1 - ease(impact / 125);
-    if (!frame.reducedMotion) frame.sparkMs = impact;
-  }
+  if (resolution?.turn !== turn || songMs < resolution.startedMs) return;
+  const age = songMs - resolution.startedMs;
+  frame.cueTwo *= 1 - ease(age / 190);
+  if (resolution.verdict === 'hit') frame.lamp += (1 - frame.lamp) * 0.65 * (1 - ease(age / 370));
 }
 
 stageElement.addEventListener('click', (event) => {
-  const action = (event.target as Element).closest<HTMLButtonElement>('[data-action]')?.dataset.action;
+  const target = (event.target as Element).closest<HTMLButtonElement>('[data-action]');
+  const action = target?.dataset.action;
+  if (target && action === 'preview') void togglePreview(target);
   if (action === 'pause') interrupt();
   if (action === 'challenge') show('difficulty', difficultyMenu());
   if (action && Object.hasOwn(charts, action)) void start(action as RoundMode);
-  if (action === 'restart' || action === 'retry-audio') void start(restartMode);
+  if (action === 'restart') void start(restartMode);
+  if (action === 'resume' || action === 'retry-audio') void start(restartMode, true);
   if (action === 'calibrate') {
     calibrationReturn = screen === 'welcome' ? 'welcome' : 'paused';
     void start('calibration');
@@ -527,6 +531,10 @@ stageElement.addEventListener('click', (event) => {
 });
 
 window.addEventListener('keydown', (event) => {
+  if (event.code === 'Escape' && preview) {
+    preview.abort();
+    return;
+  }
   if (event.code === 'Escape' && screen === 'difficulty') {
     event.preventDefault();
     welcome();
@@ -549,19 +557,28 @@ window.addEventListener('keyup', (event) => {
   if (event.code === 'Space') stageElement.dataset.keyDown = 'false';
 });
 window.addEventListener('blur', interrupt);
+reducedMotion.addEventListener('change', requestPaint);
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) interrupt();
+  if (document.hidden) {
+    if (pendingFrame !== null) cancelAnimationFrame(pendingFrame);
+    pendingFrame = null;
+    interrupt();
+  } else requestPaint();
 });
 
 canvas.addEventListener('webglcontextlost', (event) => {
   event.preventDefault();
   contextLost = true;
   interrupt();
+  interruptedPanel = { screen, content: overlay.innerHTML };
   show('error', panel('画面暂时断开', '<p>等待图形设备恢复，或重新加载游戏。</p>', button('reload', '重新加载')));
 });
 canvas.addEventListener('webglcontextrestored', () => {
   contextLost = false;
-  paused();
+  const previous = interruptedPanel;
+  interruptedPanel = null;
+  if (previous && previous.screen !== 'loading') show(previous.screen, previous.content);
+  else if (ready) welcome();
 });
 
 async function initialize() {
@@ -569,8 +586,8 @@ async function initialize() {
   try {
     stage = new WorkshopStage(canvas);
     await stage.load();
-    stage.renderer.setAnimationLoop(paint);
-    welcome();
+    ready = true;
+    if (!contextLost) welcome();
   } catch (error) {
     console.error('Mallow workshop setup failed', error);
     show('error', panel('工坊暂时无法打开', '<p>请检查资源是否加载，并在支持 WebGL 2 的浏览器中重试。</p>',
