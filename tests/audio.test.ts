@@ -1,33 +1,38 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { WorkshopAudio } from '../src/audio.ts';
+import { HILL_BEAT_MS, HILL_DURATION_MS, HILL_TURNS } from '../src/hill-rhythm.ts';
 import {
   BEAT_MS, CALIBRATION_DURATION_MS, CHALLENGE, COUNT_IN_BEATS, EASY_CHALLENGE, PRACTICE, PRACTICE_FILL, PRACTICE_STOP,
 } from '../src/rhythm.ts';
 
-const music = { duration: CHALLENGE.durationMs / 1000 } as AudioBuffer;
-
-async function play(clip: { sourceStartMs: number; durationMs: number }, from = 0) {
+async function setup(scene: 'workshop' | 'hill', rate = 48000) {
+  const music = { duration: (scene === 'hill' ? HILL_DURATION_MS : CHALLENGE.durationMs) / 1000 } as AudioBuffer;
   const starts: { buffer: AudioBuffer; when: number; offset: number; duration: number }[] = [];
   const gainEvents: [number, number][] = [];
   const connect = () => {};
+  let disconnected = 0;
+  const disconnect = () => { disconnected++; };
   const ramp = (value: number, time: number) => gainEvents.push([value, time]);
   const currentTime = 2;
   const timestamp = performance.now();
   class Context {
     state = 'running';
     currentTime = currentTime;
-    sampleRate = 48000;
+    destination = {};
+    sampleRate = rate;
     createBuffer(channels: number, frames: number, rate: number) {
       assert.equal(channels, 1);
       const samples = new Float32Array(frames);
       return { duration: frames / rate, getChannelData: () => samples };
     }
     getOutputTimestamp() { return { contextTime: currentTime, performanceTime: timestamp }; }
-    createGain() { return { connect, gain: { value: 0, setValueAtTime: ramp, linearRampToValueAtTime: ramp } }; }
+    createGain() { return { connect, disconnect, gain: { value: 0, setValueAtTime: ramp, linearRampToValueAtTime: ramp } }; }
     createBufferSource() {
       return {
-        buffer: null as AudioBuffer | null, connect,
+        buffer: null as AudioBuffer | null, connect, disconnect,
+        onended: null as (() => void) | null,
+        stop() { this.onended?.(); },
         start(when = 0, offset = 0, duration = this.buffer!.duration) {
           starts.push({ when, offset, duration, buffer: this.buffer! });
         },
@@ -36,18 +41,25 @@ async function play(clip: { sourceStartMs: number; durationMs: number }, from = 
   }
   const original = Object.getOwnPropertyDescriptor(globalThis, 'AudioContext');
   Object.defineProperty(globalThis, 'AudioContext', { configurable: true, value: Context });
-  const audio = new WorkshopAudio();
+  const audio = new WorkshopAudio(scene);
   try {
     await audio.unlock();
-    audio.play(music, clip, from);
+    assert.ok(audio.inputContext instanceof Context);
   } finally {
     if (original) Object.defineProperty(globalThis, 'AudioContext', original);
     else Reflect.deleteProperty(globalThis, 'AudioContext');
   }
+  return { audio, music, currentTime, starts, gainEvents, timestamp, disconnected: () => disconnected };
+}
+
+async function play(clip: { sourceStartMs: number; durationMs: number }, from = 0, scene: 'workshop' | 'hill' = 'workshop') {
+  const { audio, music, currentTime, starts, gainEvents, timestamp } = await setup(scene);
+  audio.play(music, clip, from);
   assert.equal(starts.length, 1);
   const start = starts[0];
   assert.equal(start.buffer, music);
-  assert.ok(start.when >= currentTime + BEAT_MS * COUNT_IN_BEATS / 1000);
+  const beatMs = scene === 'hill' ? HILL_BEAT_MS : BEAT_MS;
+  assert.ok(Math.abs(start.when - currentTime - 0.05 - beatMs * COUNT_IN_BEATS / 1000) < 0.00001);
   assert.equal(start.offset, (clip.sourceStartMs + from) / 1000);
   assert.equal(start.duration, (clip.durationMs - from) / 1000);
   const first = timestamp + 1000 * (start.when - currentTime);
@@ -97,4 +109,50 @@ test('resuming a drill seeks into the music but retains the local judgement cloc
     const { start } = await play(chart, from);
     assert.ok(start.offset > 0 && start.duration < chart.durationMs / 1000);
   }
+});
+
+test('hill uses its own four-beat count-in and resumes on the original recording clock', async () => {
+  const clip = { sourceStartMs: 0, durationMs: HILL_DURATION_MS };
+  for (const from of [0, HILL_TURNS[4].startMs, HILL_TURNS.at(-1)!.startMs]) {
+    const { audio, starts, gainEvents } = await play(clip, from, 'hill');
+    audio.playTap();
+    assert.equal(starts.length, 1);
+    assert.equal(gainEvents.length, from ? 2 : 0);
+    audio.playPuff();
+    assert.equal(starts[1].when, 0);
+    assert.equal(starts[1].duration, 0.13);
+    audio.playPuff();
+    assert.equal(starts[1].buffer, starts[2].buffer);
+  }
+});
+
+test('hill trial puffs work before music playback and use only quiet, synthetic samples', async () => {
+  const { audio, starts } = await setup('hill', 44100);
+  assert.equal(starts.length, 0);
+  audio.playPuff();
+  assert.equal(starts.length, 1);
+  const data = starts[0].buffer.getChannelData(0);
+  assert.ok(data.some(v => Math.abs(v) > 0.015));
+  assert.ok(data.every(v => Math.abs(v) < 0.15));
+  assert.ok(data[0] === 0 && data.at(-1) === 0);
+});
+
+test('leaving the hill fades an active preview and cancels a pending one', async () => {
+  const { audio, starts, gainEvents, music, currentTime, disconnected } = await setup('hill');
+  audio.prepareMusic = async () => music;
+  const load = new AbortController();
+  const pending = audio.preview(load.signal);
+  load.abort();
+  await pending;
+  assert.equal(starts.length, 0);
+
+  const play = new AbortController();
+  const active = audio.preview(play.signal);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(starts.length, 1);
+  assert.equal(starts[0].buffer, music);
+  play.abort();
+  await active;
+  assert.deepEqual(gainEvents, [[0, currentTime + 0.012]]);
+  assert.equal(disconnected(), 2);
 });

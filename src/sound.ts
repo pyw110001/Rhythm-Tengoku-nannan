@@ -14,3 +14,24 @@ export function renderTap(context: AudioContext): AudioBuffer {
   }
   return buffer;
 }
+
+// A short, unpitched rustle. Keep the tail inside the detector's release time
+// and synthesize locally so the player's own microphone is never played back.
+export function renderPuff(context: AudioContext): AudioBuffer {
+  const rate = context.sampleRate;
+  const buffer = context.createBuffer(1, Math.ceil(rate * 0.13), rate);
+  const data = buffer.getChannelData(0);
+  const low = 1 - Math.exp(-2 * Math.PI * 600 / rate);
+  const high = 1 - Math.exp(-2 * Math.PI * 4600 / rate);
+  let state = 127, body = 0, air = 0;
+  for (let i = 0; i < data.length; i++) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    const noise = state / 0x80000000 - 1;
+    body += low * (noise - body);
+    air += high * (noise - air);
+    const t = i / (data.length - 1);
+    const envelope = Math.min(1, t * 12) * (1 - t) ** 2;
+    data[i] = 0.285 * (air - body) * envelope;
+  }
+  return buffer;
+}

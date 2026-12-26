@@ -4,14 +4,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#100e1d" />
-    <meta name="description" content="听着《月光猫步》，和 Mallow 轮流拍铜钮，点亮窗外的夜灯。" />
+    <meta name="description" content="跟 Mallow 一起听音乐接拍。在夜灯工坊按空格点灯，或在蒲公英山丘轻吹一口气，点亮星空。" />
     <link rel="icon" href="data:," />
-    <link rel="preload" href="%BASE_URL%art/mallow-atlas.webp" as="image" crossorigin="anonymous" />
-    <link rel="preload" href="%BASE_URL%art/title-plaque.webp" as="image" />
-    <title>Mallow 的夜灯工坊</title>
+    <link rel="preload" href="%BASE_URL%art/scenes.webp" as="image" />
+    <title>Mallow 的节奏小镇 · 夜灯工坊与蒲公英山丘</title>
   </head>
   <body>
-    <main class="game" aria-label="Mallow 的夜灯工坊">
+    <main class="game" aria-label="Mallow 的节奏小镇">
       <section class="stage" aria-label="关卡画面" tabindex="-1">
         <canvas id="workshop" aria-hidden="true"></canvas>
         <div class="controls" hidden>
@@ -34,6 +33,10 @@
         </div>
         <div class="count-in" aria-hidden="true" hidden></div>
         <div class="overlay"></div>
+        <section id="hill" aria-label="蒲公英山丘" hidden>
+          <canvas width="640" height="360" aria-hidden="true"></canvas>
+          <div class="hill-ui"></div>
+        </section>
       </section>
     </main>
     <script type="module" src="/src/main.ts"></script>

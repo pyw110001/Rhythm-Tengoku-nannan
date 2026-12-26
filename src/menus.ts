@@ -18,6 +18,19 @@ function woodButton(action: string, label: string, variant = 'dark') {
   return `<button type="button" class="wood-button ${variant}" data-action="${action}">${label}</button>`;
 }
 
+export function scenesMenu() {
+  return `<section class="scene-picker" aria-label="选择场景">
+    <h1 class="screen-reader">选择场景</h1>
+    <img class="scene-art" src="${art}scenes.webp" alt="" draggable="false">
+    <button class="scene-card" data-action="workshop" type="button" aria-label="夜灯工坊 · 空格敲击">
+      <span class="screen-reader">夜灯工坊</span>
+    </button>
+    <button class="scene-card" data-action="hill" type="button" aria-label="蒲公英山丘 · 麦克风轻吹">
+      <span class="screen-reader">蒲公英山丘</span>
+    </button>
+  </section>`;
+}
+
 export function titleMenu() {
   return `<section class="wood-plaque title-menu" aria-labelledby="game-title">
     <img class="plaque-art" src="${art}title-plaque.webp" alt="">
@@ -29,6 +42,7 @@ export function titleMenu() {
       ${woodButton('calibrate', '延迟校准', 'plain')}
     </div>
   </section>
+  <button class="scene-back" type="button" data-action="scenes">切换场景</button>
   <p class="music-credit">
     <button type="button" data-action="preview" aria-label="试听${TRACK.title}" aria-pressed="false">试听</button>
     <span>${TRACK.title}</span> · Suno · ${BPM} BPM

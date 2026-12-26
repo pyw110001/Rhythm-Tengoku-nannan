@@ -1,5 +1,7 @@
 import '@fontsource/pixelify-sans/latin-700.css';
 import './style.css';
+import './hill.css';
+import { HillGame } from './hill-game.ts';
 import { WorkshopAudio } from './audio.ts';
 import {
   BAR_MS, BEAT_MS, CALIBRATION_BEATS, CALIBRATION_DURATION_MS, CHALLENGE, COUNT_IN_BEATS, EASY_CHALLENGE, Judge, MAX_CALIBRATION_MS,
@@ -18,7 +20,7 @@ import { WorkshopStage } from './stage.ts';
 import type { Frame } from './stage.ts';
 import { BeatFeedback } from './feedback.ts';
 import { gradeFor, recordBest, scoreBeats } from './score.ts';
-import { button, challengeResult, difficultyMenu, difficultyNames, panel, practiceResult, titleMenu } from './menus.ts';
+import { button, challengeResult, difficultyMenu, difficultyNames, panel, practiceResult, scenesMenu, titleMenu } from './menus.ts';
 
 const charts = {
   practice: PRACTICE, 'practice-pair': PRACTICE_PAIR, 'practice-bar': PRACTICE_BAR,
@@ -29,7 +31,7 @@ type RoundMode = keyof typeof charts;
 type Mode = RoundMode | 'calibration';
 type ChartRound = { mode: RoundMode; chart: Chart; judge: Judge; from: Phrase };
 type Round = ChartRound | { mode: 'calibration'; taps: number[] };
-type Screen = 'loading' | 'welcome' | 'difficulty' | 'arming' | 'playing' | 'paused' | 'practice-done'
+type Screen = 'scenes' | 'hill' | 'loading' | 'welcome' | 'difficulty' | 'arming' | 'playing' | 'paused' | 'practice-done'
   | 'result' | 'calibrated' | 'error';
 
 const isChallenge = (mode: Mode): mode is Difficulty => mode === 'easy' || mode === 'advanced';
@@ -51,6 +53,7 @@ const audio = new WorkshopAudio();
 let preview: AbortController | null = null;
 const storageKey = 'mallow-workshop/offset-ms';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const hill = new HillGame(document.querySelector<HTMLElement>('#hill')!, selectScene, reducedMotion);
 
 const windowLevels = CHALLENGE.phrases.map(() => 0);
 const windowStarts = CHALLENGE.phrases.map(() => Infinity);
@@ -149,6 +152,11 @@ function show(next: Screen, content = '', focus = true) {
   requestPaint();
 }
 
+function selectScene() {
+  hill.leave();
+  show('scenes', scenesMenu());
+}
+
 function welcome() {
   checkpoint = null;
   menuStart = performance.now();
@@ -239,6 +247,7 @@ async function start(mode: Mode, resume = false) {
 }
 
 function interrupt() {
+  if (screen === 'hill') return hill.interrupt();
   preview?.abort();
   if (!round && screen !== 'arming') return;
   sequence += 1;
@@ -326,13 +335,13 @@ let pendingFrame: number | null = null;
 let nextMenuFrame = 0;
 
 function requestPaint() {
-  if (!ready || contextLost || document.hidden || pendingFrame !== null) return;
+  if (!ready || contextLost || document.hidden || pendingFrame !== null || screen === 'scenes' || screen === 'hill') return;
   pendingFrame = requestAnimationFrame(renderFrame);
 }
 
 function renderFrame(now: number) {
   pendingFrame = null;
-  if (contextLost || document.hidden) return;
+  if (contextLost || document.hidden || screen === 'scenes' || screen === 'hill') return;
   const menu = screen === 'welcome' || screen === 'difficulty';
   if (menu && !reducedMotion.matches) {
     if (now < nextMenuFrame - 1) return requestPaint();
@@ -509,8 +518,21 @@ function paintExchange(turn: Turn, songMs: number, next?: Turn) {
 }
 
 stageElement.addEventListener('click', (event) => {
+  if (screen === 'hill') return;
   const target = (event.target as Element).closest<HTMLButtonElement>('[data-action]');
   const action = target?.dataset.action;
+  if (action === 'scenes') return selectScene();
+  if (action === 'workshop') {
+    if (ready && !contextLost) welcome();
+    else if (contextLost) show('error', panel('工坊暂时无法打开', '<p>图形设备正在恢复。</p>', button('scenes', '切换场景')));
+    else void initialize();
+    return;
+  }
+  if (action === 'hill') {
+    show('hill');
+    void hill.enter();
+    return;
+  }
   if (target && action === 'preview') void togglePreview(target);
   if (action === 'pause') interrupt();
   if (action === 'challenge') show('difficulty', difficultyMenu());
@@ -531,10 +553,21 @@ stageElement.addEventListener('click', (event) => {
 });
 
 window.addEventListener('keydown', (event) => {
+  if (screen === 'hill') {
+    if (event.code === 'Escape') hill.escape();
+    return;
+  }
+  if (screen === 'scenes' && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.code)) {
+    event.preventDefault();
+    const first = event.code === 'ArrowLeft' || event.code === 'ArrowUp';
+    overlay.querySelectorAll<HTMLButtonElement>('.scene-card')[first ? 0 : 1].focus();
+    return;
+  }
   if (event.code === 'Escape' && preview) {
     preview.abort();
     return;
   }
+  if (event.code === 'Escape' && screen === 'welcome') return selectScene();
   if (event.code === 'Escape' && screen === 'difficulty') {
     event.preventDefault();
     welcome();
@@ -569,6 +602,7 @@ document.addEventListener('visibilitychange', () => {
 canvas.addEventListener('webglcontextlost', (event) => {
   event.preventDefault();
   contextLost = true;
+  if (screen === 'hill' || screen === 'scenes') return;
   interrupt();
   interruptedPanel = { screen, content: overlay.innerHTML };
   show('error', panel('画面暂时断开', '<p>等待图形设备恢复，或重新加载游戏。</p>', button('reload', '重新加载')));
@@ -577,6 +611,7 @@ canvas.addEventListener('webglcontextrestored', () => {
   contextLost = false;
   const previous = interruptedPanel;
   interruptedPanel = null;
+  if (screen === 'hill' || screen === 'scenes') return;
   if (previous && previous.screen !== 'loading') show(previous.screen, previous.content);
   else if (ready) welcome();
 });
@@ -591,8 +626,8 @@ async function initialize() {
   } catch (error) {
     console.error('Mallow workshop setup failed', error);
     show('error', panel('工坊暂时无法打开', '<p>请检查资源是否加载，并在支持 WebGL 2 的浏览器中重试。</p>',
-      button('reload', '重新加载')));
+      button('scenes', '切换场景') + button('reload', '重新加载')));
   }
 }
 
-void initialize();
+selectScene();
