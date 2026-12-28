@@ -1,3 +1,4 @@
+import { burst, note, Sustain, type Gesture } from './gestures.ts';
 import { attacksMs, TRACK_DURATION_MS, tripletsMs } from './moonlit.ts';
 
 export const TRACK = { id: 'moonlit-paws', title: '月光猫步' } as const;
@@ -109,8 +110,30 @@ export const EASY_CHALLENGE = compileChart(arrangement, true);
 export const PRACTICE = compileChart(arrangement.slice(0, 6));
 export const PRACTICE_PAIR = compileChart(arrangement.slice(0, 4));
 export const PRACTICE_BAR = compileChart(arrangement.slice(4, 6));
+export const PRACTICE_ADVANCED = compileChart(arrangement.slice(5, 8));
 export const PRACTICE_FILL = compileChart(arrangement.slice(10, 12));
 export const PRACTICE_STOP = compileChart(arrangement.slice(8, 9));
+
+/** Keep every recorded reply attack. Stretch selected notes into the gap
+ * before the next beat. Derive the pattern from the source bar so drills
+ * teach exactly the same movements as a full round. */
+export function workshopGestures(chart: Chart, advanced: boolean) {
+  return chart.phrases.flatMap(({ turns }) => turns.flatMap(turn => {
+    const targets = turn.targetsMs;
+    if (!advanced) return targets.map(t => note(t));
+    const bar = attacksMs.findIndex(([t]) => t - attacksMs[0][0] === chart.sourceStartMs + turn.startMs) + 1;
+    if (turn.pattern === 'bar') {
+      return [note(targets[0]), note(targets[1], (targets[1] + 2 * targets[2]) / 3), ...burst(...targets.slice(2))];
+    }
+    if (turn.pattern === 'stop') {
+      return [...burst(...targets.slice(0, 2)), note(targets[2], turn.restMs!)];
+    }
+    if (turn.pattern === 'pair' && [2, 4, 13, 18, 22].includes(bar)) {
+      return [note(targets[0]), note(targets[1], turn.endMs - 165)];
+    }
+    return burst(...targets);
+  }));
+}
 
 export function phraseAt(chart: Chart, timeMs: number): Phrase | null {
   return chart.phrases.find((phrase) => timeMs >= phrase.startMs && timeMs < phrase.endMs) ?? null;
@@ -171,6 +194,7 @@ export function reviewPattern(patterns: Record<Pattern, VerdictCounts>): Pattern
 
 interface ReplyAttempt {
   matched: Map<number, number>;
+  broken: Set<number>;
   extras: number[];
 }
 
@@ -184,18 +208,21 @@ export class Judge {
   readonly chart: Chart;
   readonly decisions: (Decision | null)[];
   private offsetMs: number;
+  readonly notes: readonly Gesture[];
+  readonly sustain = new Sustain<{ turn: Turn; index: number; errorMs: number }>();
   private readonly attempts = new Map<Turn, ReplyAttempt>();
   private nextClose = 0;
   private events: BeatEvent[] = [];
   private nextRefresh = -Infinity;
 
-  constructor(chart: Chart, offsetMs = 0) {
+  constructor(chart: Chart, offsetMs = 0, advanced = false) {
+    this.notes = workshopGestures(chart, advanced);
     this.chart = chart;
     this.offsetMs = offsetMs;
     this.decisions = chart.phrases.map(() => null);
     for (const { turns } of chart.phrases) {
       for (const turn of turns) {
-        this.attempts.set(turn, { matched: new Map(), extras: [] });
+        this.attempts.set(turn, { matched: new Map(), broken: new Set(), extras: [] });
       }
     }
   }
@@ -206,6 +233,7 @@ export class Judge {
 
   /** Replay a whole phrase, including both turns of a relay. Prior errors stay calibrated as played. */
   rewind(phrase: Phrase, offsetMs: number): void {
+    this.sustain.reset();
     this.advance(phrase.startMs);
     this.offsetMs = offsetMs;
     this.nextClose = phrase.index;
@@ -213,6 +241,7 @@ export class Judge {
     for (const [turn, attempt] of this.attempts) {
       if (turn.startMs < phrase.startMs) continue;
       attempt.matched.clear();
+      attempt.broken.clear();
       attempt.extras.length = 0;
     }
     this.nextRefresh = -Infinity;
@@ -226,7 +255,7 @@ export class Judge {
     const events: BeatEvent[] = [];
     for (const phrase of this.chart.phrases) {
       for (const turn of phrase.turns) {
-        const { matched, extras } = this.attempts.get(turn)!;
+        const { matched, extras, broken } = this.attempts.get(turn)!;
         // A later hit already belongs to a new combo if an earlier note was skipped,
         // even when that earlier note is still within its event-delivery grace period.
         let laterHit = false;
@@ -234,10 +263,11 @@ export class Judge {
           const target = turn.targetsMs[index];
           const errorMs = matched.get(index);
           const closes = target + HIT_WINDOW_MS + MISS_GRACE_MS;
+          if (this.sustain.pending?.note.atMs === target) continue;
           if (errorMs !== undefined) {
             events.push({ atMs: target + errorMs, verdict: 'hit', errorMs });
             laterHit = true;
-          } else if (laterHit || time >= closes || this.decisions[phrase.index]) {
+          } else if (broken.has(index) || laterHit || time >= closes || this.decisions[phrase.index]) {
             events.push({ atMs: target, verdict: 'miss', errorMs: null });
           } else {
             this.nextRefresh = Math.min(this.nextRefresh, closes);
@@ -254,6 +284,8 @@ export class Judge {
     const attempt = this.attempts.get(turn);
     if (!attempt) return null;
     if (attempt.matched.has(index)) return 'hit';
+    if (attempt.broken.has(index)) return 'miss';
+    if (this.sustain.pending?.note.atMs === turn.targetsMs[index]) return null;
     // Give a delayed key event the same grace as the phrase judgement.
     const closes = turn.targetsMs[index] + HIT_WINDOW_MS + MISS_GRACE_MS;
     return songMs - this.offsetMs >= closes ? 'miss' : null;
@@ -275,21 +307,40 @@ export class Judge {
     const attempt = this.attempts.get(turn)!;
     const note = turn.targetsMs.findIndex((target) =>
       correctedMs >= target - HIT_WINDOW_MS && correctedMs <= target + HIT_WINDOW_MS);
-    if (note >= 0 && !attempt.matched.has(note)) {
+    if (note >= 0 && !attempt.matched.has(note) && !attempt.broken.has(note) && !this.sustain.pending) {
       const errorMs = correctedMs - turn.targetsMs[note];
-      attempt.matched.set(note, errorMs);
+      const action = this.notes.find(n => n.atMs === turn.targetsMs[note])!;
+      if (!this.sustain.accept(action, { turn, index: note, errorMs }, correctedMs)) {
+        attempt.matched.set(note, errorMs);
+      }
       return { turn, verdict: 'hit', targetIndex: note, errorMs };
     }
     attempt.extras.push(correctedMs);
     return { turn, verdict: 'extra', errorMs: null };
   }
 
+  release(songMs: number) {
+    this.settle(songMs - this.offsetMs, true);
+  }
+
+  private settle(ms: number, release = false) {
+    const outcome = this.sustain.settle(ms, release);
+    if (!outcome) return;
+    const { turn, index, errorMs } = outcome.event;
+    const attempt = this.attempts.get(turn)!;
+    if (outcome.ok) attempt.matched.set(index, errorMs);
+    else attempt.broken.add(index);
+    this.nextRefresh = -Infinity;
+  }
+
   advance(songMs: number): Decision[] {
     const correctedMs = songMs - this.offsetMs;
+    this.settle(correctedMs);
     const finished: Decision[] = [];
     while (this.nextClose < this.chart.phrases.length) {
       const phrase = this.chart.phrases[this.nextClose];
       if (correctedMs < phrase.turns.at(-1)!.closeMs + MISS_GRACE_MS) break;
+      if (this.sustain.pending && phrase.turns.includes(this.sustain.pending.event.turn)) break;
       this.nextClose += 1;
       const replies = phrase.turns.map((turn): ReplyOutcome => {
         const { matched, extras } = this.attempts.get(turn)!;

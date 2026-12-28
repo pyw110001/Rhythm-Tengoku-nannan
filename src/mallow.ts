@@ -1,6 +1,7 @@
 import { Mesh, PlaneGeometry, ShaderMaterial, Vector4 } from 'three';
 import type { Scene, Texture } from 'three';
 import { mallowAtlas } from './motion.ts';
+import { workshopCell, type WorkshopMove } from './workshop-moves.ts';
 
 const { width, height, left, top, columns, frameCount } = mallowAtlas;
 const atlasWidth = width * columns;
@@ -39,25 +40,45 @@ export class MallowSprite {
     },
   });
   private frame = -1;
+  private readonly sprite = new Mesh(new PlaneGeometry(width * 2, height * 2), this.material);
+  private textures!: Record<'classic' | 'moves' | 'faces', Texture<HTMLImageElement>>;
 
-  constructor(scene: Scene, stageHeight: number) {
-    const sprite = new Mesh(new PlaneGeometry(width * 2, height * 2), this.material);
-    sprite.position.set(left + width, stageHeight - top - height, 0);
-    sprite.renderOrder = 4;
-    scene.add(sprite);
+  constructor(scene: Scene, private stageHeight: number) {
+    this.sprite.renderOrder = 4;
+    scene.add(this.sprite);
   }
 
-  load(texture: Texture<HTMLImageElement>) {
+  load(texture: Texture<HTMLImageElement>, moves: Texture<HTMLImageElement>, faces: Texture<HTMLImageElement>) {
     if (texture.image.width !== atlasWidth || texture.image.height !== atlasHeight) {
       throw new Error('Mallow 图集尺寸与动作帧表不符');
     }
-    this.material.uniforms.catAtlas.value = texture;
-    this.update(0, 0);
+    this.textures = { classic: texture, moves, faces };
+    this.frame = -1;
+    this.update(0, 0, null);
   }
 
-  update(frame: number, lamp: number) {
+  update(frame: number, lamp: number, move: WorkshopMove | null) {
     this.material.uniforms.lamp.value = lamp;
+    const sprite = this.sprite;
+    if (move) {
+      this.frame = -1;
+      const cell = workshopCell(move);
+      const c = Math.cos(move.angle), s = Math.sin(move.angle);
+      sprite.scale.set(cell.width * cell.size / (width * 2), cell.height * cell.size / (height * 2), 1);
+      sprite.rotation.z = move.angle;
+      sprite.position.set(206 + cell.x * c - cell.y * s, this.stageHeight - 282 + cell.x * s + cell.y * c, 0);
+      this.material.uniforms.catAtlas.value = this.textures[move.sheet];
+      this.material.uniforms.tile.value.set(cell.left / 1254, 1 - (cell.top + cell.height) / 1254,
+        cell.width / 1254, cell.height / 1254);
+      return;
+    }
     if (frame === this.frame) return;
+    if (this.frame === -1) {
+      this.material.uniforms.catAtlas.value = this.textures.classic;
+      sprite.scale.set(1, 1, 1);
+      sprite.rotation.z = 0;
+      sprite.position.set(left + width, this.stageHeight - top - height, 0);
+    }
     this.frame = frame;
     const x = (frame % columns) * width;
     const y = Math.floor(frame / columns) * height;

@@ -1,0 +1,1442 @@
+/* Cohesive visual polish layer imported last in src/main.ts.
+   Unifies all 5 scenes under Mallow's handcrafted walnut-brass pixel aesthetic,
+   and styles badges, global settings, live calibration, hold rings, and reports. */
+
+:root {
+  --pixel-display: "Pixelify Sans", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  --brass: #ffc461;
+  --brass-soft: #d79459;
+  --mint: #83f6cf;
+  --fast-sky: #9ce2ff;
+  --slow-coral: #ffad82;
+}
+
+/* ==========================================================================
+   1. Hill Key-Alternative Touch/Cursor Surface
+   ========================================================================== */
+.game:has(.stage[data-view="playing"][data-screen="hill"][data-hill-key="true"]),
+.stage[data-view="playing"][data-screen="hill"][data-hill-key="true"] {
+  touch-action: none;
+  cursor: pointer;
+}
+
+.stage[data-screen="hill"][data-hill-key="true"] .baton .air-meter {
+  display: none;
+}
+
+/* ==========================================================================
+   2. Unified Pixel Wood Panel System (Desktop + Responsive)
+   ========================================================================== */
+.stage .panel {
+  border: 0;
+  box-shadow: none;
+  background: var(--wood) center / 100% 100% no-repeat;
+  color: #ffe8c4;
+  text-shadow: 0 0.12cqw #221015;
+  filter: drop-shadow(0 0.45cqw 0.55cqw #1a0b1e9e);
+}
+
+.stage .panel h1 {
+  font-family: var(--pixel-display);
+  color: #ffda83;
+  letter-spacing: 0.04em;
+  text-shadow: 0.1cqw 0.16cqw #261214, 0 0 0.35cqw #ffb1472e;
+}
+
+.stage .panel p {
+  color: #ffebc7;
+  text-shadow: 0 0.1cqw #211015;
+}
+
+.stage .panel .menu-button {
+  border: 0;
+  box-shadow: none;
+  background: var(--honey) center / 100% 100% no-repeat;
+  color: #46210b;
+  text-shadow: 0 0.05cqw #ffebb8;
+}
+
+.stage .panel .menu-button.secondary {
+  background-image: var(--oak);
+  color: #ffe6b8;
+  text-shadow: 0 0.1cqw #211012;
+}
+
+.stage .panel .menu-button.gold {
+  background-image: var(--honey);
+  color: #46210b;
+  text-shadow: 0 0.05cqw #ffebb8;
+}
+
+.stage .panel .menu-button:is(:hover, :focus-visible) {
+  background-color: transparent;
+  filter: brightness(1.13);
+}
+
+.stage .panel .menu-button.secondary:is(:hover, :focus-visible) {
+  background-color: transparent;
+  filter: brightness(1.15);
+}
+
+.stage .panel .menu-button:focus-visible {
+  outline: max(2px, 0.14cqw) solid #ffecaf;
+  outline-offset: max(2px, 0.14cqw);
+}
+
+@media (orientation: landscape) and (min-height: 561px) and (pointer: fine) {
+  .stage .panel:not(.difficulty-menu) {
+    width: min(46cqw, 720px);
+    padding: 2.6cqw 2.8cqw 2.75cqw;
+  }
+
+  .stage .panel:not(.difficulty-menu) .menu-button {
+    min-height: max(34px, 3.25cqw);
+    padding: 0.48cqw 1.35cqw 0.62cqw;
+  }
+
+  @container (max-width: 760px) {
+    .stage .panel:not(.difficulty-menu) {
+      width: min(74cqw, 460px);
+      padding: max(18px, 3.4cqw) max(20px, 3.6cqw);
+    }
+  }
+}
+
+/* ==========================================================================
+   3. Scene Picker Badges, Hill Mic Tag & Settings Trigger
+   ========================================================================== */
+.scene-badges {
+  position: absolute;
+  top: 8.5%;
+  right: 6.2%;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.32cqw;
+  max-width: 68%;
+  pointer-events: none;
+}
+
+.scene-badge {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24em;
+  padding: 0.16em 0.48em;
+  border-radius: 0.26em;
+  border: max(1px, 0.1cqw) solid #c88d56;
+  background: linear-gradient(180deg, #3c212fee, #211220f5);
+  box-shadow: 0 0.14cqw 0 #160914cc, inset 0 1px 0 #ffe2a833;
+  color: #ffe9c4;
+  font: 700 max(9px, 0.94cqw) / 1.15 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  text-shadow: 0 1px 0 #1a0c16;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.scene-badge :is(b, strong) {
+  font-family: var(--pixel);
+  font-size: 1.18em;
+  line-height: 1;
+}
+
+.scene-badge[data-rating="S"] {
+  border-color: #ffe686;
+  color: #fff8c4;
+  background: linear-gradient(135deg, #754318f2, #412115f6 52%, #854f1cf2);
+  box-shadow: 0 0 0.48cqw rgba(255, 193, 74, 0.56), 0 0.14cqw 0 #1b0c12;
+}
+
+.scene-badge[data-rating="A"] {
+  border-color: #e6a85c;
+  color: #ffdf9a;
+}
+
+.scene-badge[data-rating="B"] {
+  border-color: #7ab8e8;
+  color: #bce6ff;
+}
+
+.scene-badge[data-rating="C"] {
+  border-color: #c9869b;
+  color: #f1c4d1;
+}
+
+.scene-badge:is([data-medal="fc"], [data-fc="true"], .fc) {
+  border-color: #7bf4ca;
+  color: #c2ffea;
+  background: linear-gradient(180deg, #1d4642f0, #12292bf5);
+  box-shadow: 0 0 0.42cqw rgba(92, 232, 188, 0.42), 0 0.14cqw 0 #0e1e1c;
+}
+
+.scene-badge:is([data-medal="ap"], [data-ap="true"], .ap) {
+  border-color: #fff099;
+  color: #fffcd4;
+  background: linear-gradient(135deg, #8b5218f5, #4d2614f8 50%, #995d1ef5);
+  box-shadow: 0 0 0.55cqw rgba(255, 224, 110, 0.68), 0 0.14cqw 0 #1e0d12;
+}
+
+.scene-mic-tag {
+  position: absolute;
+  top: 8.5%;
+  left: 6.2%;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28em;
+  padding: 0.18em 0.52em;
+  border-radius: 0.26em;
+  border: max(1px, 0.1cqw) solid #7fe4c7;
+  background: linear-gradient(180deg, #1d3c3ef0, #13232bf5);
+  box-shadow: 0 0.14cqw 0 #0c171ecc, inset 0 1px 0 #b8ffee33;
+  color: #c2ffee;
+  font: 700 max(9px, 0.92cqw) / 1.15 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  text-shadow: 0 1px 0 #0c1820;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.scene-mic-tag svg {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  color: #88ffdc;
+}
+
+.settings-trigger {
+  position: absolute;
+  z-index: 5;
+  top: max(2.4dvh, var(--safe-t));
+  right: max(2.2cqw, var(--safe-r));
+  width: clamp(44px, 5cqw, 74px);
+  aspect-ratio: 1.09;
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0 0 0.19em;
+  background: var(--key) center / 100% 100% no-repeat;
+  color: #ffdfa0;
+  font: 700 max(11px, 1.15cqw) / 1 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  pointer-events: auto;
+}
+
+.settings-trigger svg {
+  width: 54%;
+  height: 54%;
+  filter: drop-shadow(0 2px #180d13);
+}
+
+.settings-trigger:is(:hover, :focus-visible) {
+  filter: brightness(1.13) drop-shadow(0 0 0.3em #ffda67);
+}
+
+.settings-trigger:active {
+  translate: 0 3%;
+  filter: brightness(0.96);
+}
+
+.settings-trigger:focus-visible {
+  outline: 3px solid #ffecaf;
+  outline-offset: 3px;
+  border-radius: 12px;
+}
+
+.stage:not([data-screen="scenes"]) .settings-trigger {
+  top: 1.8%;
+  right: 1.8%;
+  width: clamp(34px, 3.8cqw, 50px);
+}
+
+@media (orientation: landscape) and (min-height: 561px) and (pointer: fine) {
+  .stage #hill:not([data-phase="result"]) .hill-board,
+  .stage #sports:not([data-phase="result"]) .hill-board {
+    top: 11.4%;
+  }
+}
+
+.panel .settings-trigger {
+  position: static;
+  width: auto;
+  aspect-ratio: auto;
+  min-height: max(32px, 3cqw);
+  padding: 0.42cqw 1.1cqw 0.56cqw;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  background: var(--oak) center / 100% 100% no-repeat;
+  color: #ffe6b8;
+}
+
+.panel .settings-trigger svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+/* ==========================================================================
+   4. Global Settings & Offset Calibration Modal
+   ========================================================================== */
+.settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: max(12px, var(--safe-t)) max(12px, var(--safe-r)) max(12px, var(--safe-b)) max(12px, var(--safe-l));
+  background: rgba(15, 10, 28, 0.74);
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+}
+
+.settings-modal {
+  position: relative;
+  width: min(92vw, 490px);
+  max-height: min(90dvh, 660px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px 22px 18px;
+  border: 3px solid var(--brass);
+  border-radius: 14px;
+  color: #ffeec9;
+  text-shadow: 0 2px #241016;
+  background:
+    radial-gradient(circle at 12px 12px, #ffd47d 0 3px, #582515 4px 5.5px, transparent 6px),
+    radial-gradient(circle at calc(100% - 12px) 12px, #ffd47d 0 3px, #582515 4px 5.5px, transparent 6px),
+    radial-gradient(circle at 12px calc(100% - 12px), #ffd47d 0 3px, #582515 4px 5.5px, transparent 6px),
+    radial-gradient(circle at calc(100% - 12px) calc(100% - 12px), #ffd47d 0 3px, #582515 4px 5.5px, transparent 6px),
+    repeating-linear-gradient(178deg, #b24b160d 0 4px, #240d1522 4.5px 9px),
+    linear-gradient(180deg, #5e3023, #331819 56%, #4b2119);
+  box-shadow:
+    0 0 0 3px #3c1918,
+    0 8px 0 #261018,
+    0 18px 42px rgba(10, 5, 22, 0.75),
+    inset 0 0 0 3px #8e4a32,
+    inset 0 0 0 5px #3d1717;
+  font: 600 14px / 1.42 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+}
+
+.settings-modal :is(h1, h2) {
+  margin: 0 42px 12px 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(215, 148, 89, 0.45);
+  color: #ffda83;
+  font: 700 20px / 1.2 var(--pixel-display);
+  letter-spacing: 0.04em;
+}
+
+.settings-close {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: 2px solid #c98a52;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #562b22, #33171a);
+  box-shadow: 0 2px 0 #1e0c14, inset 0 1px 0 #ffe2a833;
+  color: #ffe3a8;
+  font: 700 18px / 1 var(--pixel-display);
+  padding: 0;
+}
+
+.settings-close:is(:hover, :focus-visible) {
+  border-color: #ffe48d;
+  color: #ffffff;
+  filter: brightness(1.16);
+}
+
+.settings-close:active {
+  translate: 0 1px;
+}
+
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 11px 0;
+  border-bottom: 1px solid rgba(176, 108, 66, 0.32);
+}
+
+.settings-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.settings-row label,
+.settings-row .settings-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #ffe9c4;
+  font-weight: 700;
+}
+
+.settings-row small {
+  color: #dcb698;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Styled golden pixel range slider (works on input itself or wrapper) */
+.settings-slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+input[type="range"].settings-slider,
+.settings-slider input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: clamp(128px, 38vw, 190px);
+  height: 10px;
+  border-radius: 4px;
+  border: 2px solid #a96d41;
+  background: linear-gradient(180deg, #211015, #32181d);
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.6);
+  cursor: pointer;
+}
+
+input[type="range"].settings-slider::-webkit-slider-thumb,
+.settings-slider input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 22px;
+  border-radius: 4px;
+  border: 2px solid #592913;
+  background: linear-gradient(180deg, #fff1a8, #f2a844);
+  box-shadow: 0 2px 0 #261016, inset 0 1px 0 #fffbe0;
+  cursor: pointer;
+}
+
+input[type="range"].settings-slider::-moz-range-thumb,
+.settings-slider input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 20px;
+  border-radius: 4px;
+  border: 2px solid #592913;
+  background: linear-gradient(180deg, #fff1a8, #f2a844);
+  box-shadow: 0 2px 0 #261016, inset 0 1px 0 #fffbe0;
+  cursor: pointer;
+}
+
+input[type="range"].settings-slider:focus-visible,
+.settings-slider input[type="range"]:focus-visible {
+  outline: 2px solid #ffecaf;
+  outline-offset: 4px;
+}
+
+.settings-slider output,
+.settings-slider span {
+  min-width: 44px;
+  text-align: right;
+  font: 700 15px / 1 var(--pixel);
+  color: #ffda83;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Offset Stepper */
+.offset-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.offset-stepper output,
+.offset-stepper strong,
+.offset-stepper .offset-value {
+  min-width: 74px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid #9e6540;
+  background: #231117;
+  text-align: center;
+  color: #ffdc7c;
+  font: 700 16px / 1.1 var(--pixel);
+  font-variant-numeric: tabular-nums;
+}
+
+.offset-stepper button {
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 1.5px solid #ba7c49;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #542a21, #34181a);
+  box-shadow: 0 2px 0 #1e0c14, inset 0 1px 0 #ffe2a826;
+  color: #ffe8c2;
+  font: 700 13px / 1.15 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  white-space: nowrap;
+}
+
+.offset-stepper button:is(.gold, [data-action*="calibrat"]) {
+  border-color: #ffe08a;
+  background: linear-gradient(180deg, #ffd985, #ee9e41);
+  box-shadow: 0 2px 0 #4d2210, inset 0 1px 0 #fff7d0;
+  color: #451f0a;
+  text-shadow: 0 1px #ffebb8;
+}
+
+.offset-stepper button:is(:hover, :focus-visible) {
+  filter: brightness(1.13);
+}
+
+.offset-stepper button:active {
+  translate: 0 1px;
+}
+
+/* Settings Toggle (supports button[aria-pressed] or checkbox wrapper) */
+.settings-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 5px 12px 5px 10px;
+  border: 1.5px solid #a96d43;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #3c1e20, #251218);
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.45), 0 2px 0 #1b0c14;
+  color: #e9c9ac;
+  font: 700 13px / 1.15 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  cursor: pointer;
+}
+
+button.settings-toggle::before {
+  content: "";
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  border: 1.5px solid #8a5b42;
+  background: #231117;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.65);
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+button.settings-toggle::after {
+  content: "";
+  position: absolute;
+  left: 13px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #d9a985;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  transition: translate 140ms ease, background-color 140ms ease;
+}
+
+button.settings-toggle[aria-pressed="true"] {
+  border-color: #82efc9;
+  background: linear-gradient(180deg, #254d47, #173031);
+  color: #ccffee;
+}
+
+button.settings-toggle[aria-pressed="true"]::before {
+  border-color: #79e8c3;
+  background: #2f7d6e;
+}
+
+button.settings-toggle[aria-pressed="true"]::after {
+  translate: 12px 0;
+  background: #fff3b0;
+}
+
+.settings-toggle:is(:hover, :focus-visible) {
+  filter: brightness(1.12);
+}
+
+.settings-toggle:focus-visible,
+.settings-close:focus-visible,
+.offset-stepper button:focus-visible {
+  outline: 2px solid #ffecaf;
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   5. Live Calibration HUD
+   ========================================================================== */
+.calibration-hud {
+  position: absolute;
+  left: 50%;
+  bottom: 16.5%;
+  translate: -50% 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55cqw;
+  padding: 0.72cqw 1.4cqw;
+  border-radius: 0.55cqw;
+  border: max(1px, 0.14cqw) solid var(--brass-soft);
+  background: linear-gradient(180deg, rgba(66, 35, 52, 0.94), rgba(34, 21, 38, 0.96));
+  box-shadow: inset 0 0 0 0.14cqw #522d36, 0 0.28cqw #1a0d19cc;
+  pointer-events: none;
+  text-shadow: 0 0.1cqw #1b0d18;
+}
+
+.calibration-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.48cqw;
+}
+
+.calibration-dots :is(i, span) {
+  display: block;
+  width: max(9px, 1.15cqw);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: max(1.5px, 0.14cqw) solid #8e6357;
+  background: #251422;
+  transition: transform 110ms ease-out, background-color 110ms ease-out, border-color 110ms ease-out;
+}
+
+.calibration-dots :is(i, span):nth-child(4n + 1):not(:first-child) {
+  margin-left: 0.45cqw;
+}
+
+.calibration-dots [data-state="idle"] {
+  opacity: 0.72;
+}
+
+.calibration-dots [data-state="now"] {
+  border-color: #fff4b5;
+  background: #ffd96b;
+  box-shadow: 0 0 0.55cqw #ffbe42;
+  transform: scale(1.24);
+}
+
+.calibration-dots [data-state="hit"] {
+  border-color: #c2ffea;
+  background: #7cf5cc;
+  box-shadow: 0 0 0.42cqw rgba(92, 232, 188, 0.58);
+}
+
+.calibration-live {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.95em;
+  color: #ffe8c0;
+  font: 700 max(11px, 1.16cqw) / 1.2 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  white-space: nowrap;
+}
+
+.calibration-live :is(b, strong) {
+  font-family: var(--pixel);
+  font-size: 1.2em;
+  color: #ffdc7c;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   6. Advanced Mode Dual Gesture Legend (in .difficulty-menu)
+   ========================================================================== */
+.gesture-legend {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65cqw;
+  width: 100%;
+  margin: 0.62cqw 0 0.35cqw;
+}
+
+.gesture-chip {
+  --chip-accent: #ffd46a;
+  --chip-bg: #583118;
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  padding: 0.44em 0.68em;
+  border-radius: 0.42em;
+  border: max(1px, 0.11cqw) solid #c98a4a;
+  background: linear-gradient(180deg, rgba(62, 32, 30, 0.92), rgba(38, 19, 24, 0.96));
+  box-shadow: inset 0 1px 0 rgba(255, 223, 173, 0.18), 0 2px 0 rgba(24, 10, 18, 0.62);
+  text-align: left;
+  color: #ffebd0;
+  font: 700 max(10px, 1.04cqw) / 1.25 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+}
+
+.gesture-chip[data-kind="hold"] {
+  --chip-accent: #8cf8dc;
+  --chip-bg: #1c4140;
+  border-color: #67c9b6;
+}
+
+.gesture-chip .gesture-icon,
+.gesture-chip > :is(i, svg) {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.9em;
+  height: 1.9em;
+  border-radius: 0.34em;
+  border: 1.5px solid var(--chip-accent);
+  background: var(--chip-bg);
+  color: var(--chip-accent);
+  font-style: normal;
+  font-family: var(--pixel);
+  font-size: 1.05em;
+  box-shadow: 0 0 0.35cqw color-mix(in srgb, var(--chip-accent) 42%, transparent);
+}
+
+.gesture-chip svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+
+.gesture-chip strong {
+  display: block;
+  color: var(--chip-accent);
+  font-size: 1.06em;
+  line-height: 1.15;
+}
+
+.gesture-chip :is(span, small) {
+  display: block;
+  color: #f3d5b4;
+  font-size: 0.9em;
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   7. Desktop & Landscape Thin Song Progress Bar
+   ========================================================================== */
+.song-progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  pointer-events: none;
+  z-index: 6;
+  background: rgba(16, 10, 26, 0.56);
+  box-shadow: 0 1px 0 rgba(255, 224, 154, 0.14);
+  overflow: hidden;
+}
+
+.song-progress i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: scaleX(clamp(0, var(--progress, 0), 1));
+  transform-origin: left center;
+  background: linear-gradient(90deg, #f39a42 0%, #ffda73 66%, #fff6c2 100%);
+  box-shadow: 0 0 8px rgba(255, 206, 94, 0.72);
+  will-change: transform;
+}
+
+.song-progress i[style*="width"] {
+  transform: none;
+}
+
+/* ==========================================================================
+   8. Hold Charge Ring & Landscape Tap Hint
+   ========================================================================== */
+.tap-pad-ring {
+  position: absolute;
+  inset: -8%;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  transform: scale(0.92);
+  background: conic-gradient(
+    from -90deg,
+    #fff6b8 0%,
+    #ffc757 calc(var(--hold-progress, 0%) * 0.68),
+    #86ffe0 var(--hold-progress, 0%),
+    rgba(255, 224, 150, 0.14) var(--hold-progress, 0%) 100%
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #000 calc(100% - 7px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #000 calc(100% - 7px));
+  filter: drop-shadow(0 0 12px rgba(255, 208, 96, 0.8));
+}
+
+.stage[data-holding="true"] .tap-pad-ring {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Fallback ring when .tap-pad does not contain a dedicated .tap-pad-ring element */
+.stage[data-holding="true"] .tap-pad:not(:has(.tap-pad-ring))::after {
+  inset: -8%;
+  top: -8%;
+  left: -8%;
+  right: -8%;
+  width: auto;
+  height: auto;
+  rotate: 0deg;
+  scale: 1;
+  border-radius: 50%;
+  background: conic-gradient(
+    from -90deg,
+    #fff6b8 0%,
+    #ffc757 calc(var(--hold-progress, 0%) * 0.68),
+    #86ffe0 var(--hold-progress, 0%),
+    rgba(255, 224, 150, 0.14) var(--hold-progress, 0%) 100%
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #000 calc(100% - 7px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 8px), #000 calc(100% - 7px));
+  filter: drop-shadow(0 0 12px rgba(255, 208, 96, 0.8));
+  z-index: 1;
+}
+
+.hold-ring {
+  position: absolute;
+  left: 50%;
+  bottom: 16%;
+  translate: -50% 0;
+  width: clamp(46px, 5.8cqw, 86px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  transform: scale(0.84);
+  background: conic-gradient(
+    from -90deg,
+    #fff6b8 0%,
+    #ffc757 calc(var(--hold-progress, 0%) * 0.65),
+    #86ffe0 var(--hold-progress, 0%),
+    rgba(38, 22, 36, 0.44) var(--hold-progress, 0%) 100%
+  );
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - max(5px, 0.62cqw)), #000 calc(100% - max(4px, 0.54cqw)));
+  mask: radial-gradient(farthest-side, transparent calc(100% - max(5px, 0.62cqw)), #000 calc(100% - max(4px, 0.54cqw)));
+  filter: drop-shadow(0 0 0.55cqw rgba(255, 202, 85, 0.72));
+}
+
+.stage[data-advanced] .hold-ring {
+  bottom: 5.5%;
+}
+
+.stage[data-holding="true"] .hold-ring {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.landscape-tap-hint {
+  display: none;
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  padding: 0.34em 0.92em;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 214, 134, 0.58);
+  background: rgba(31, 18, 34, 0.74);
+  box-shadow: 0 2px 10px rgba(15, 7, 22, 0.5);
+  color: #ffebc4;
+  font: 700 max(11px, 1.55cqw) / 1.2 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  text-shadow: 0 1px #1d0c18;
+  white-space: nowrap;
+}
+
+.landscape-tap-hint[data-side="left"] {
+  left: max(12px, var(--safe-l));
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.landscape-tap-hint[data-side="right"] {
+  right: max(12px, var(--safe-r));
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.landscape-tap-hint:not([data-side]) {
+  left: 50%;
+  bottom: max(14%, calc(var(--safe-b) + 12px));
+  translate: -50% 0;
+}
+
+.landscape-tap-hint:not([data-side]):has(> span + span) {
+  left: max(12px, var(--safe-l));
+  right: max(12px, var(--safe-r));
+  top: 50%;
+  bottom: auto;
+  translate: 0 -50%;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  justify-content: space-between;
+}
+
+.landscape-tap-hint:not([data-side]):has(> span + span) > span {
+  padding: 0.34em 0.92em;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 214, 134, 0.58);
+  background: rgba(31, 18, 34, 0.74);
+  box-shadow: 0 2px 10px rgba(15, 7, 22, 0.5);
+}
+
+/* ==========================================================================
+   9. Hit Judgement Timing Sub-Labels & Micro-Animations
+   ========================================================================== */
+.hill-verdict,
+.sport-verdict {
+  text-align: center;
+}
+
+.verdict-sub {
+  display: block;
+  margin-top: 0.14em;
+  font: 700 0.42em / 1.15 var(--pixel-display);
+  letter-spacing: 0.05em;
+  color: #fff2d6;
+  -webkit-text-stroke: 0.12em #2b1420;
+  paint-order: stroke fill;
+  text-shadow: 0 0.1em #1d0d18;
+}
+
+.verdict-sub:is([data-timing="fast"], [data-side="fast"], .fast),
+.judgement small[data-side="fast"] {
+  color: var(--fast-sky);
+}
+
+.verdict-sub:is([data-timing="slow"], [data-side="slow"], .slow),
+.judgement small[data-side="slow"] {
+  color: var(--slow-coral);
+}
+
+@keyframes verdict-pop {
+  0% {
+    transform: scale(1.22) translateY(-6%);
+    opacity: 0.84;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes gold-shimmer {
+  0% {
+    translate: -140% 0;
+  }
+  38%, 100% {
+    translate: 240% 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pop-hit {
+    animation: verdict-pop 165ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
+  }
+
+  .beat-report {
+    transition: opacity 280ms ease-out, transform 280ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+
+  .stage[data-curtain] .beat-report {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+
+  .hold-ring,
+  .tap-pad-ring {
+    transition: opacity 110ms ease-out, transform 110ms ease-out;
+  }
+
+  .scene-badge:is([data-rating="S"], [data-medal="ap"], [data-ap="true"], .ap)::after {
+    content: "";
+    position: absolute;
+    inset: -20% auto -20% 0;
+    width: 42%;
+    background: linear-gradient(105deg, transparent, rgba(255, 252, 210, 0.45), transparent);
+    animation: gold-shimmer 3.8s ease-in-out infinite;
+    pointer-events: none;
+  }
+}
+
+/* ==========================================================================
+   10. Hill 2-Step Mic Trial Wizard & Key Mode Toggle
+   ========================================================================== */
+.hill-trial-steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55em;
+  margin: 0.45em 0 0.85em;
+  text-align: left;
+}
+
+.hill-step {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.42em 0.6em;
+  border-radius: 0.38em;
+  border: max(1px, 0.1cqw) solid #7c4938;
+  background: rgba(34, 16, 20, 0.72);
+  color: #cda993;
+  font: 700 max(10px, 1.04cqw) / 1.25 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.hill-step::before {
+  content: "";
+  width: 0.7em;
+  height: 0.7em;
+  flex: none;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  background: transparent;
+}
+
+.hill-step[data-state="active"] {
+  border-color: #ffd06d;
+  background: linear-gradient(180deg, rgba(87, 46, 33, 0.92), rgba(59, 28, 27, 0.94));
+  color: #fff0c4;
+  box-shadow: 0 0 0.55cqw rgba(255, 198, 86, 0.36);
+}
+
+.hill-step[data-state="active"]::before {
+  background: #ffd36b;
+  box-shadow: 0 0 6px #ffbf47;
+}
+
+.hill-step[data-state="done"] {
+  border-color: #79e8c3;
+  background: linear-gradient(180deg, rgba(29, 64, 59, 0.9), rgba(22, 43, 43, 0.94));
+  color: #baffea;
+}
+
+.hill-step[data-state="done"]::before {
+  background: #7cf5cc;
+  border-color: #c4ffea;
+}
+
+.hill-cal-bar {
+  position: relative;
+  width: 100%;
+  height: clamp(8px, 0.85cqw, 12px);
+  margin: 0.3em 0 0.85em;
+  border-radius: 999px;
+  border: max(1px, 0.1cqw) solid #c2804e;
+  background: #231117;
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.hill-cal-bar i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: scaleX(clamp(0, var(--progress, var(--cal-progress, 0)), 1));
+  transform-origin: left center;
+  background: linear-gradient(90deg, #6de8c5, #ffcf64);
+  box-shadow: 0 0 8px rgba(130, 245, 206, 0.55);
+}
+
+.hill-cal-bar i[style*="width"] {
+  transform: none;
+}
+
+.hill-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  margin: 0.3em auto 0.7em;
+  padding: 0.38em 0.95em;
+  min-height: 32px;
+  border: max(1px, 0.11cqw) solid #c98a55;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #4b2626, #2d151b);
+  box-shadow: inset 0 1px 0 rgba(255, 223, 170, 0.18), 0 2px 0 #1d0c14;
+  color: #ffe7bd;
+  font: 700 max(11px, 1.08cqw) / 1.2 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  text-shadow: 0 1px #1e0d12;
+}
+
+.hill-mode-switch:is(:hover, :focus-visible) {
+  border-color: #ffe08a;
+  color: #fff6dc;
+  filter: brightness(1.12);
+}
+
+.hill-mode-switch:is([aria-pressed="true"], [data-mode="key"]) {
+  border-color: #84f2ce;
+  background: linear-gradient(180deg, #254e49, #183232);
+  color: #c8ffec;
+}
+
+.hill-mode-switch:focus-visible {
+  outline: 2px solid #ffecaf;
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   11. Unified Challenge Result Report for Hill & Sports
+   ========================================================================== */
+.unified-report {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.48em 0.85em;
+  margin: 0.55em 0 0.75em;
+  padding: 0.62em 0.8em;
+  border-radius: 0.55em;
+  border: max(1px, 0.12cqw) solid #b87747;
+  background: linear-gradient(135deg, rgba(46, 22, 30, 0.88), rgba(26, 16, 32, 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 225, 162, 0.18), 0 2px 0 rgba(20, 9, 18, 0.65);
+  text-align: left;
+}
+
+.report-rating {
+  display: grid;
+  place-items: center;
+  min-width: 1.22em;
+  font: 700 max(32px, 4.5cqw) / 0.92 var(--pixel);
+  color: #ffe499;
+  text-shadow: 0 0.08em #c96c35, 0.07em 0.13em #25101c;
+}
+
+.report-rating[data-rating="S"] {
+  color: #fff6ae;
+  filter: drop-shadow(0 0 0.35cqw rgba(255, 151, 70, 0.56));
+}
+
+.report-rating[data-rating="A"] {
+  color: #ffde8d;
+}
+
+.report-rating[data-rating="B"] {
+  color: #a9deff;
+  text-shadow: 0 0.08em #4e7ea8, 0.07em 0.13em #1e1320;
+}
+
+.report-rating[data-rating="C"] {
+  color: #e9b9c6;
+  text-shadow: 0 0.08em #a55c73, 0.07em 0.13em #1e1320;
+}
+
+.report-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  min-width: 0;
+}
+
+.unified-report .sport-points {
+  font-size: max(20px, 2.95cqw);
+  line-height: 1.04;
+}
+
+.report-best {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32em;
+  width: fit-content;
+  font-size: max(10px, 1.02cqw);
+  color: #e9bfa0;
+}
+
+.report-best b {
+  font-family: var(--pixel);
+  font-size: 1.18em;
+  color: #ffdf92;
+  font-variant-numeric: tabular-nums;
+}
+
+.report-new-best {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  width: fit-content;
+  padding: 0.12em 0.54em;
+  border-radius: 999px;
+  border: 1px solid #ffe88f;
+  background: linear-gradient(180deg, #7e4618, #4f2812);
+  color: #fff2a8;
+  font: 700 max(10px, 0.98cqw) / 1.2 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  box-shadow: 0 0 0.45cqw rgba(255, 198, 72, 0.48);
+}
+
+.unified-report .timing-chart {
+  grid-column: 1 / -1;
+  margin: 0.2em 0 0;
+  padding: 0.45em 0 0;
+  border-left: 0;
+  border-top: 1px solid rgba(176, 114, 78, 0.45);
+  font-size: max(10px, 0.96cqw);
+}
+
+.unified-report .timing-bars {
+  height: max(20px, 2.3cqw);
+  margin: 0.24em 0 0.16em;
+}
+
+/* ==========================================================================
+   12. Typography & Contrast Polish
+   ========================================================================== */
+.points,
+.result-score,
+.sport-points,
+.sky-score,
+.digits,
+.combo,
+.street-label b {
+  font-variant-numeric: tabular-nums;
+}
+
+.hill-board h1,
+.sport-board h1,
+.score-details h1,
+.practice-menu h1 {
+  font-family: var(--pixel-display);
+}
+
+.judgement strong {
+  -webkit-text-stroke: 0.06em #331622;
+  paint-order: stroke fill;
+}
+
+@media (orientation: landscape) {
+  .beat-feedback .combo {
+    display: inline-block;
+    padding: 0.16em 0.62em 0.18em;
+    border-radius: 999px;
+    border: max(1px, 0.1cqw) solid rgba(255, 209, 128, 0.52);
+    background: rgba(31, 15, 28, 0.76);
+    box-shadow: 0 0.14cqw 0.36cqw rgba(16, 7, 18, 0.65);
+    font-size: max(13px, 1.88cqw);
+    line-height: 1.1;
+    color: #ffe79e;
+    text-shadow: 0 0.12cqw #28111c;
+  }
+
+  .judgement {
+    top: 2.45cqw;
+  }
+}
+
+/* ==========================================================================
+   13. Portrait Responsive Overrides
+   ========================================================================== */
+@media (orientation: portrait) {
+  .song-progress {
+    top: var(--safe-t);
+  }
+
+  .scene-picker .settings-trigger {
+    width: clamp(48px, 13.2cqw, 72px);
+    top: calc(var(--safe-t) + 1.65dvh);
+    right: 3.1cqw;
+  }
+
+  .stage:not([data-screen="home"], [data-screen="scenes"]) .settings-trigger {
+    top: calc(var(--safe-t) + 1.1dvh);
+    right: calc(var(--inset) + 1vw);
+    width: clamp(44px, var(--unit) * 12.5, 64px);
+  }
+
+  .scene-badges {
+    top: 7.5%;
+    right: 5.5%;
+    gap: 4px;
+  }
+
+  .scene-badge,
+  .scene-mic-tag {
+    font-size: max(10px, min(2.6cqw, 1.55dvh));
+    padding: 0.18em 0.48em;
+  }
+
+  .scene-mic-tag {
+    top: 7.5%;
+    left: 5.5%;
+  }
+
+  .stage .hold-ring {
+    display: none;
+  }
+
+  .stage:has(.calibration-hud:not([hidden])) .conductor {
+    display: none;
+  }
+
+  .stage .calibration-hud {
+    top: calc(var(--below) + var(--remaining) * 0.04);
+    bottom: auto;
+    width: min(var(--board), 92vw);
+    padding: 10px 14px;
+    gap: 8px;
+    border-radius: 10px;
+  }
+
+  .stage .calibration-dots {
+    gap: min(1.8vw, 8px);
+  }
+
+  .stage .calibration-dots :is(i, span) {
+    width: clamp(10px, 3vw, 15px);
+  }
+
+  .stage .calibration-dots :is(i, span):nth-child(4n + 1):not(:first-child) {
+    margin-left: min(1.6vw, 7px);
+  }
+
+  .stage .calibration-live {
+    font-size: var(--small);
+  }
+
+  .stage .gesture-legend {
+    gap: 8px;
+    margin: 2px 0;
+  }
+
+  .stage .gesture-chip {
+    font-size: var(--small);
+    padding: 0.45em 0.6em;
+  }
+
+  .stage .hill-trial-steps {
+    gap: 8px;
+    margin: 0;
+  }
+
+  .stage .hill-step {
+    font-size: var(--small);
+    padding: 0.45em 0.55em;
+  }
+
+  .stage .hill-cal-bar {
+    height: 10px;
+    margin: 0;
+  }
+
+  .stage .hill-mode-switch {
+    min-height: 42px;
+    font-size: var(--small);
+    margin: 0 auto;
+  }
+
+  .stage .unified-report {
+    margin: 0;
+    padding: 0.55em 0.7em;
+    gap: 0.4em 0.75em;
+  }
+
+  .stage .report-rating {
+    font-size: calc(var(--score-size, 15px) * 2.8);
+  }
+
+  .stage .report-best,
+  .stage .report-new-best {
+    font-size: var(--small);
+  }
+
+  .stage .unified-report .timing-bars {
+    height: calc(var(--unit) * 6.4);
+  }
+
+  .settings-modal {
+    padding: 18px 16px 16px;
+  }
+
+  .settings-row {
+    align-items: flex-start;
+  }
+
+  .offset-stepper {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+/* ==========================================================================
+   14. Mobile Landscape Responsive Overrides
+   ========================================================================== */
+@media (orientation: landscape) and (max-height: 560px),
+       (orientation: landscape) and (pointer: coarse) {
+  .stage:not([data-screen="home"]) .settings-trigger {
+    top: max(2dvh, var(--safe-t));
+    right: max(2cqw, var(--safe-r));
+    width: clamp(40px, 5.2cqw, 56px);
+  }
+
+  .stage:not([data-screen="home"]) .panel .settings-trigger {
+    width: auto;
+  }
+
+  .stage[data-counting="true"]:not([data-screen="hill"]:not([data-hill-key="true"])) .landscape-tap-hint {
+    display: flex;
+    align-items: center;
+  }
+
+  .stage:has(.calibration-hud:not([hidden])) .conductor {
+    display: none;
+  }
+
+  .stage .calibration-hud {
+    bottom: calc(var(--land-bottom) + 12dvh);
+    padding: 6px 12px;
+    gap: 5px;
+  }
+
+  .stage .calibration-live {
+    font-size: var(--land-size);
+  }
+
+  .stage .gesture-legend {
+    gap: var(--land-gap);
+    margin: 2px 0;
+  }
+
+  .stage .gesture-chip {
+    font-size: var(--land-size);
+    padding: 0.32em 0.52em;
+  }
+
+  .stage .hill-trial-steps {
+    gap: var(--land-gap);
+    margin: 2px 0;
+  }
+
+  .stage .hill-step {
+    font-size: var(--land-size);
+    padding: 0.3em 0.5em;
+  }
+
+  .stage .hill-mode-switch {
+    min-height: 36px;
+    font-size: var(--land-size);
+    margin: 2px auto;
+  }
+
+  .stage .unified-report {
+    margin: 2px 0;
+    padding: 0.45em 0.65em;
+    gap: 0.3em 0.65em;
+  }
+
+  .stage .report-rating {
+    font-size: max(26px, 3.6cqw);
+  }
+
+  .stage .unified-report .timing-bars {
+    height: max(18px, 4.6dvh);
+  }
+
+  .settings-modal {
+    width: min(88vw, 540px);
+    max-height: 92dvh;
+    padding: 14px 18px 12px;
+  }
+
+  .settings-modal :is(h1, h2) {
+    font-size: 17px;
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+  }
+
+  .settings-row {
+    padding: 7px 0;
+  }
+}

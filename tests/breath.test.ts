@@ -263,3 +263,43 @@ test('aborting live capture stops all tracks but keeps the shared audio context 
   assert.equal(mic.track.stops, 1);
   assert.equal(input.sample(1000).ended, true);
 });
+
+test('a complete short puff between paints keeps its original onset and cannot score twice', async t => {
+  const mic = fakeMic();
+  installMicrophone(t, async () => mic.stream);
+  const clock = { sampleRate: 48000, currentTime: 0 };
+  const analyser = {
+    context: clock, fftSize: 0,
+    getFloatTimeDomainData(data: Float32Array) {
+      const head = Math.round(clock.currentTime * clock.sampleRate);
+      for (let i = 0; i < data.length; i++) {
+        const s = head - data.length + i;
+        const ms = s / 48;
+        const wind = ms >= 1800 && ms < 1960 || ms >= 2590 && ms < 2770;
+        data[i] = wind ? .035 * Math.sin(s * s * .0346) : 0;
+      }
+    },
+  };
+  const input = new BreathInput();
+  const context = {
+    ...clock, createMediaStreamSource: () => ({ connect() {}, disconnect() {} }),
+    createAnalyser: () => analyser,
+  } as unknown as AudioContext;
+  await input.open(context, new AbortController().signal);
+  const sample = (t: number) => {
+    clock.currentTime = t / 1000;
+    return input.sample(t);
+  };
+  for (let now = 0; now < 1800; now += 50) sample(now);
+  const first = sample(2190);
+  assert.ok(first.onsetMs !== null && Math.abs(first.onsetMs - 1800) < 32);
+  assert.equal(first.active, false);
+  assert.ok(first.lastWindMs! < 2010);
+  assert.equal(sample(2190).onsetMs, null);
+  assert.equal(sample(2530).onsetMs, null);
+  const second = sample(2830);
+  assert.ok(second.onsetMs !== null && Math.abs(second.onsetMs - 2590) < 32);
+  assert.equal(sample(2840).onsetMs, null);
+  input.close();
+  assert.equal(mic.track.stops, 1);
+});

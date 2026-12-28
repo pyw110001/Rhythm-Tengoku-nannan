@@ -1,8 +1,11 @@
+import type { SceneSignals } from './scene-signals.ts';
 import {
-  Color, Mesh, MeshBasicMaterial, NearestFilter, NoToneMapping, OrthographicCamera,
+  CanvasTexture, Color, Mesh, MeshBasicMaterial, NearestFilter, NoToneMapping, OrthographicCamera,
   PlaneGeometry, Scene, ShaderMaterial, SRGBColorSpace, TextureLoader, Vector2, WebGLRenderer,
 } from 'three';
+import { drawLampSignals } from './lamp-signals.ts';
 import { MallowSprite } from './mallow.ts';
+import type { WorkshopMove } from './workshop-moves.ts';
 import { makeInstruments, makeWindowScenery, windowShowFragment, workshopLighting } from './show-art.ts';
 import type { ShowFrame } from './show.ts';
 
@@ -32,7 +35,9 @@ const windowKeys: readonly [number, number, number, number, number?, number?][] 
 ];
 
 export interface Frame {
+  signals?: SceneSignals;
   poseFrame: number;
+  move: WorkshopMove | null;
   lamp: number;
   press: number;
   touch: number;
@@ -164,6 +169,8 @@ export class WorkshopStage {
   }, true);
   private readonly showPlane: Mesh<PlaneGeometry, ShaderMaterial>;
   private readonly mallow: MallowSprite;
+  private readonly signalInk: CanvasRenderingContext2D;
+  private readonly signalLayer: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly windows: Mesh<PlaneGeometry, ShaderMaterial>[];
   private readonly cues: Mesh<PlaneGeometry, ShaderMaterial>[];
   private readonly sparks: Mesh<PlaneGeometry, MeshBasicMaterial>[];
@@ -193,6 +200,18 @@ export class WorkshopStage {
       this.glow(1077, 642, 84, 84, '#b0c5ff', 1, 0, 3),
     ];
     this.mallow = new MallowSprite(this.scene, height);
+    const strip = document.createElement('canvas');
+    strip.width = 376;
+    strip.height = 288;
+    this.signalInk = strip.getContext('2d')!;
+    const map = new CanvasTexture(strip);
+    map.colorSpace = SRGBColorSpace;
+    map.magFilter = map.minFilter = NearestFilter;
+    map.generateMipmaps = false;
+    this.signalLayer = this.plane(new MeshBasicMaterial({
+      map, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
+    }), 264, 32, strip.width, strip.height, 5);
+    this.signalLayer.visible = false;
     this.sparks = sparkPaths.map((_, i) => this.artPlane(new MeshBasicMaterial({
       color: i % 3 === 0 ? '#dc853e' : i % 2 === 0 ? '#ffcd58' : '#fff0a1',
       transparent: true, opacity: 0, depthTest: false, depthWrite: false, toneMapped: false,
@@ -201,7 +220,8 @@ export class WorkshopStage {
 
   async load(): Promise<void> {
     const loader = new TextureLoader();
-    const textures = await Promise.all(['workshop.webp', 'lamp-on.webp', 'mallow-atlas.webp'].map(async (file) => {
+    const assets = ['workshop.webp', 'lamp-on.webp', 'mallow-atlas.webp', 'workshop-moves.webp', 'workshop-faces.webp'];
+    const textures = await Promise.all(assets.map(async (file) => {
       const texture = await loader.loadAsync(`${import.meta.env.BASE_URL}art/${file}`);
       texture.colorSpace = SRGBColorSpace;
       texture.magFilter = NearestFilter;
@@ -211,13 +231,13 @@ export class WorkshopStage {
       this.renderer.initTexture(texture);
       return texture;
     }));
-    const [workshop, lamp, character] = textures;
+    const [workshop, lamp, character, moves, faces] = textures;
     this.room.uniforms.stillRoom.value = workshop;
     this.room.uniforms.brightRoom.value = lamp;
     this.showLighting.uniforms.stillRoom.value = workshop;
     this.renderer.initTexture(this.showLighting.uniforms.instruments.value);
     this.renderer.initTexture(this.showLighting.uniforms.scenery.value);
-    this.mallow.load(character);
+    this.mallow.load(character, moves, faces);
     await this.renderer.compileAsync(this.scene, this.camera);
   }
 
@@ -227,7 +247,7 @@ export class WorkshopStage {
     this.room.uniforms.touch.value = frame.touch;
     this.room.uniforms.missLight.value = frame.missLight;
     this.drawShow(frame.show, frame.reducedMotion);
-    this.mallow.update(frame.poseFrame, frame.lamp);
+    this.mallow.update(frame.poseFrame, frame.lamp, frame.move);
     this.updateCue(this.cues[0], frame.cueOne);
     this.updateCue(this.cues[1], frame.cueTwo);
     this.cues[1].material.uniforms.glowColor.value = frame.echoCue ? answerCue : highCue;
@@ -249,6 +269,12 @@ export class WorkshopStage {
       const endingLevel = finale >= 0 && finale < 1 ? Math.sin(Math.PI * finale) * (allLit ? 1 : 0.66) : 0;
       window.material.uniforms.rimLevel.value = Math.max(glintLevel, endingLevel);
       window.material.uniforms.rimProgress.value = frame.reducedMotion ? -1 : endingLevel > glintLevel ? finale : glint;
+    }
+    const s = frame.signals;
+    this.signalLayer.visible = !!(s?.prop || s?.taps.length);
+    if (s && this.signalLayer.visible) {
+      drawLampSignals(this.signalInk, s, frame.reducedMotion);
+      this.signalLayer.material.map!.needsUpdate = true;
     }
     this.drawSparks(frame.sparkMs, frame.sparkGrade);
     this.renderer.render(this.scene, this.camera);

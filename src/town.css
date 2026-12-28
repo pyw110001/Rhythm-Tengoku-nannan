@@ -1,0 +1,262 @@
+:root {
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --songti: "STZhongsong", "华文中宋", "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
+  --wood: url("/art/walnut.webp");
+  --key: url("/art/keycap.webp");
+  --honey: url("/art/honey.webp");
+  --oak: url("/art/oak.webp");
+  --spark: url("/art/glint.webp");
+  --notes: url("/art/notes.webp");
+  --note: url("/art/quaver.webp");
+}
+
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: #15143c; }
+button { touch-action: manipulation; }
+.game {
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.pocket-header, .play-frame, .tap-pad, .pocket-only { display: none; }
+
+.stage[data-screen=home] {
+  width: 100vw;
+  height: 100dvh;
+  aspect-ratio: auto;
+  overflow: hidden;
+  background: #1d2777;
+}
+.stage[data-screen=home] #workshop { visibility: hidden; }
+.town, .sky-lights { position: absolute; inset: 0; }
+.town {
+  isolation: isolate;
+  container-type: size;
+  overflow: hidden;
+}
+/* Stretch the open sky between the two outer strips, keeping the moon,
+   lights and lamp round on wider phones and tablets. The light positions
+   in town.ts use the same source coordinates. */
+.town::before, .sky-lights {
+  --painting: min(177.78cqh, 128cqw);
+  --left-edge: calc(var(--painting) * .22);
+  --right-edge: calc(var(--painting) * .30);
+}
+.town::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-image: url("/art/balcony.webp") 0 30% 0 22% fill / 0 var(--right-edge) 0 var(--left-edge);
+}
+.invitation {
+  position: absolute;
+  top: 11.4%;
+  left: 31.4%;
+  translate: -50% 0;
+  display: grid;
+  justify-items: center;
+  gap: .75cqh;
+  width: min(45%, 78cqh);
+}
+.invitation h1 { margin: 0; width: 100%; }
+.invitation img { display: block; width: 100%; filter: drop-shadow(0 .7cqh .45cqh #330e4766); }
+.enter-town {
+  position: relative;
+  width: 67%;
+  aspect-ratio: 3.54;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3em;
+  padding: 0 0 2%;
+  border: 0;
+  background: var(--honey) center / 100% 100% no-repeat;
+  color: #4b1e0d;
+  font: 900 min(3.7cqw,6.4cqh)/1 var(--songti);
+  -webkit-text-stroke: .034em;
+  text-shadow: 0 .04em #ffdc83;
+  filter: drop-shadow(0 .58cqh .38cqh #31142799);
+}
+.enter-town svg { width: .8em; height: .91em; }
+.enter-town:is(:hover, :focus-visible), .to-town:is(:hover, :focus-visible) {
+  filter: brightness(1.13) drop-shadow(0 0 .3em #ffda67);
+}
+.enter-town:active, .to-town:active { translate: 0 3%; filter: brightness(.96); }
+.enter-town:focus-visible, .greeter:focus-visible, .to-town:focus-visible, .tap-pad:focus-visible {
+  outline: 3px solid #ffecaf;
+  outline-offset: 3px;
+  border-radius: 12px;
+}
+.greeter {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  width: min(42cqw, 73cqh);
+  aspect-ratio: 128/120;
+  left: 71.5%;
+  bottom: 12.45%;
+  translate: -45% 0;
+  background: none;
+}
+.greeter::before {
+  content: "";
+  position: absolute;
+  inset: 95% 9% 0 0;
+  background: radial-gradient(ellipse closest-side,#291523eb 42%,#2c112500);
+}
+.welcome-cat {
+  position: absolute;
+  inset: 0;
+  background: url("/art/greeting.webp") no-repeat;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 .42cqh .14cqh #310e2399);
+}
+.sky-lights { pointer-events: none; }
+.sky-lights > *, .hello-notes i {
+  position: absolute;
+  display: block;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+}
+.sky-lights i {
+  background: radial-gradient(closest-side,#fffadb, #ffa82952 52%, transparent);
+  mix-blend-mode: screen;
+  opacity: .48;
+}
+.sky-lights .tall { display: none; }
+.sky-lights b, .sky-lights em, .hello-notes i {
+  background: var(--spark) center / contain no-repeat;
+  filter: drop-shadow(0 0 .35cqw #ff9229);
+}
+.sky-lights b { width: min(1cqw, 1.4cqh); opacity: .5; }
+.sky-lights .note-left, .sky-lights .note-high, .hello-notes i { background-image: var(--notes); }
+.sky-lights .note-right, .sky-lights .note-low, .hello-notes i:nth-child(2) { background-image: var(--note); }
+.note-left { left: 6.8%; top: 35%; width: 4.7%; rotate: -10deg; }
+.note-right { left: 55.7%; top: 34%; width: 4.4%; rotate: 7deg; }
+.note-high { left: 82.5%; top: 16.5%; width: 4.6%; rotate: 18deg; }
+.note-low { left: 88%; top: 29.3%; width: 3.5%; }
+.gleam-a { left: 12%; top: 23%; width: 2.95%; }
+.gleam-b { left: 50.3%; top: 22%; width: 2.82%; }
+.gleam-c { left: 67%; top: 18.4%; width: 2.78%; }
+.hello-notes i { left: 80%; top: 40%; width: 13%; opacity: 0; }
+.hello-notes i:nth-child(2) { left: 15%; top: 47%; }
+.hello-notes i:last-child { top: 57%; width: 10%; }
+
+.to-town {
+  position: absolute;
+  z-index: 2;
+  top: max(2.4dvh, var(--safe-t));
+  left: max(2.2cqw, var(--safe-l));
+  width: clamp(44px,5cqw,74px);
+  aspect-ratio: 1.09;
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0 0 .19em;
+  background: var(--key) center / 100% 100% no-repeat;
+  color: #ffdfa0;
+  pointer-events: auto;
+}
+.to-town svg { width: 58%; filter: drop-shadow(0 2px #180d13); }
+
+.crossing {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  grid-template-rows: repeat(13, 1fr);
+  overflow: hidden;
+  touch-action: none;
+}
+.crossing i { margin: -1px; background: #1e1b4d; }
+.crossing i:nth-child(even) { background: #221e53; }
+.crossing b {
+  position: absolute;
+  top: 50%; left: 50%; translate: -50% -50%;
+  width: clamp(75px, 16vmin, 162px);
+  aspect-ratio: 1;
+  background: url("/art/pad.webp") center / contain no-repeat;
+  filter: drop-shadow(0 0 24px #fca9466b);
+}
+.crossing b::before, .crossing b::after {
+  content: "";
+  position: absolute;
+  inset: 32% auto auto -50%;
+  width: 30%;
+  aspect-ratio: 1;
+  background: var(--spark) center / contain no-repeat;
+}
+.crossing b::after { left: auto; right: -50%; }
+@media (orientation: landscape) and (max-aspect-ratio: 3/2) {
+  .greeter { left: 68.5%; }
+}
+@media (min-aspect-ratio: 19/10) {
+  .note-high { left: 86.5%; top: 17.5%; }
+}
+@media (orientation: portrait) {
+  .town::before, .sky-lights {
+    --painting: min(50cqh, 105cqw);
+    --left-edge: calc(var(--painting) * .42);
+  }
+  .town::before {
+    border-image-source: url("/art/balcony-tall.webp");
+    border-image-slice: 0 30% 0 42% fill;
+  }
+  .invitation { display: contents; }
+  .invitation h1, .enter-town {
+    position: absolute;
+    left: 50%;
+    translate: -50% -50%;
+  }
+  .invitation h1 {
+    top: max(calc(var(--safe-t) + 12cqh), 23%);
+    width: min(87%, 42cqh);
+  }
+  .enter-town {
+    top: min(82%, calc(100% - var(--safe-b) - 7cqh));
+    width: min(73%, 37cqh);
+    padding: 0 0 min(2cqw,1cqh);
+    font-size: min(9.1cqw,4.5cqh);
+  }
+  .enter-town:active { translate: -50% -46%; }
+  .greeter { width: min(75cqw,43cqh); left: 45%; bottom: 25.2%; }
+  .sky-lights .tall { display: block; }
+  .sky-lights .wide, .note-high, .gleam-c { display: none; }
+  .sky-lights b { width: 2%; }
+  .note-left { left: 17%; top: 40%; width: 10%; }
+  .note-right { left: 87%; top: 48%; width: 9%; }
+  .note-low { left: 11%; top: 49%; width: 6%; }
+  .gleam-a { left: 10%; top: 20%; width: 6%; }
+  .gleam-b { left: 90%; top: 20%; width: 6%; }
+}
+@keyframes light-breathe { 0%,100% { opacity: .05; } 50% { opacity: .7; } }
+@keyframes music-float { from { transform: translateY(8%) rotate(-5deg); } to { transform: translateY(-10%) rotate(7deg); } }
+@keyframes wish { 0%,72%,100% { opacity: 0; scale: .5; } 85% { opacity: 1; scale: 1; } }
+@keyframes appear { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
+@keyframes logo-rise {
+  0% { opacity: 0; transform: translateY(9%) scale(.92); }
+  70% { opacity: 1; transform: translateY(-1%) scale(1.014); }
+  100% { transform: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sky-lights i { animation: light-breathe 3.4s ease-in-out infinite; }
+  .sky-lights b { animation: wish 6s ease-in-out infinite; }
+  .sky-lights em { animation: music-float 1.85s ease-in-out alternate infinite; }
+  .sky-lights em:nth-child(3n) { animation-delay: -1.2s; }
+  .sky-lights em:nth-child(3n + 1) { animation-delay: -.65s; }
+  .invitation h1 { animation: logo-rise .64s ease-out both; }
+  .enter-town { animation: appear .34s .23s ease-out both; }
+  .scene-card { animation: appear 320ms backwards; }
+  .scene-card:nth-child(2) { animation-delay: 55ms; }
+  .scene-card:nth-child(3) { animation-delay: 110ms; }
+  .scene-card:nth-child(4) { animation-delay: 165ms; }
+  .scene-card:nth-child(5) { animation-delay: 220ms; }
+  :is(.hill-board, .panel, .wood-plaque, .beat-report, .controls, .tap-pad, .baton, .training-guide) {
+    animation: appear .19s ease-out backwards;
+  }
+}

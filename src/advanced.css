@@ -1,0 +1,83 @@
+.difficulty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .6em;
+}
+.difficulty-actions { margin-top: .75em; }
+.difficulty-actions button { flex: 1; min-width: 0; }
+.scene-rule {
+  color: #ffe5bd;
+  font-size: max(12px,1.15cqw);
+  line-height: 1.45;
+  font-weight: 700;
+  text-align: center;
+  text-wrap: balance;
+}
+.stage .difficulty-menu { color: #ffe8c4; }
+.stage .difficulty-menu h1 { color: #ffdb88; }
+.stage .difficulty-menu .menu-button {
+  color: #ffe4b4;
+  box-shadow: none;
+  border: 0;
+  background: var(--oak) center / 100% 100% no-repeat;
+}
+.stage .difficulty-menu .menu-button.gold {
+  color: #46210b;
+  background-image: var(--honey);
+}
+.stage .difficulty-menu .menu-button:is(:focus-visible,:hover) { filter: brightness(1.14); }
+@media (orientation: landscape) and (min-height: 561px) and (pointer: fine) {
+  .stage .difficulty-menu {
+    position: absolute;
+    top: 7%;
+    right: 3%;
+    width: 40cqw;
+    background: var(--wood) center / 100% 100% no-repeat;
+    padding: 2.8cqw 2.5cqw 3.1cqw;
+    border: 0;
+    box-shadow: none;
+  }
+  .stage[data-screen=hill] .difficulty-menu { width: 36cqw; right: 1.7%; }
+  .stage .difficulty-options .menu-button {
+    min-height: 7.85cqw;
+    padding: .9cqw .61cqw 1.25cqw;
+    align-content: center;
+  }
+  .stage .difficulty-actions .menu-button { min-height: 3.75cqw; font-size: max(12px, 1.4cqw); }
+  .stage .difficulty-options span { font-size: max(10px,1.1cqw); white-space: normal; text-wrap: balance; }
+}
+#hill[data-difficulty=advanced] { --sport-accent: #a5ffde; }
+.stage[data-advanced] :is(.conductor, .space) {
+  display: none;
+}
+@media (orientation: landscape) {
+  .stage[data-advanced] .beat-feedback { top: 8%; left: 57%; }
+  .stage[data-advanced] .baton { left: 3%; translate: none; bottom: var(--land-bottom, 3%); }
+  .stage[data-advanced] .baton .air-meter span { width: 7em; }
+}
+@media (orientation: portrait) {
+  .stage .difficulty-actions { margin: 0; gap: 1.45vw; }
+  .stage .scene-rule { font-size: var(--small); }
+  .stage .difficulty-menu .difficulty-options .menu-button { padding-block: .75em .96em; }
+  .stage .difficulty-actions button { min-height: max(44px, var(--btn)); }
+  .stage[data-advanced][data-view=playing] {
+    --tap-y: calc(var(--below) + var(--remaining) * .48);
+    --drum: min(59vw, var(--remaining) * .59, 350px);
+  }
+}
+@media (orientation: landscape) and (max-height: 560px),
+       (orientation: landscape) and (pointer: coarse) {
+  .stage .difficulty-menu .scene-rule { font-size: var(--land-size); }
+  .stage .difficulty-actions { margin-top: var(--land-gap); gap: var(--land-gap); }
+  .stage .difficulty-actions .menu-button { padding-inline: .21em; }
+  .stage .panel.difficulty-menu { padding-block: min(4.6dvh,2.6cqw); }
+  .stage .difficulty-options .menu-button span { font-size: max(11px,1.55cqw); }
+}
+
+@media (orientation: portrait) and (min-aspect-ratio: 4/5) and (max-height: 640px) {
+  .stage .panel.difficulty-menu { gap: min(2dvh, 8px); padding-block: min(4.5dvh, 20px); }
+  .stage .difficulty-options { grid-template-columns: 1fr 1fr; gap: 4px; }
+  .stage .difficulty-menu .difficulty-options .menu-button { padding: .6em .32em .77em; }
+  .stage .difficulty-options span { font-size: 11px; text-wrap: balance; }
+}

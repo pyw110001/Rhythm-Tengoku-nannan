@@ -1,11 +1,21 @@
 import '@fontsource/pixelify-sans/latin-700.css';
 import './style.css';
 import './hill.css';
+import './practice.css';
 import { HillGame } from './hill-game.ts';
-import { WorkshopAudio } from './audio.ts';
+import { SportsGame } from './sports-game.ts';
+import { Town, Crossing } from './town.ts';
+import { present, connectPad, setHoldVisual, setCountingVisual } from './pocket.ts';
+import './town.css';
+import './pocket.css';
+import './advanced.css';
+import './polish.css';
+import { advancedControls, SceneGuide } from './scene-signals.ts';
+import { WorkshopAudio, playbackHint, playGreetingSound } from './audio.ts';
+import type { Sport } from './sports-rhythm.ts';
 import {
   BAR_MS, BEAT_MS, CALIBRATION_BEATS, CALIBRATION_DURATION_MS, CHALLENGE, COUNT_IN_BEATS, EASY_CHALLENGE, Judge, MAX_CALIBRATION_MS,
-  PRACTICE, PRACTICE_BAR, PRACTICE_FILL, PRACTICE_PAIR, PRACTICE_STOP,
+  HIT_WINDOW_MS, MISS_GRACE_MS, PRACTICE, PRACTICE_ADVANCED, PRACTICE_BAR, PRACTICE_FILL, PRACTICE_PAIR, PRACTICE_STOP,
   barStartMs, calibrationOffset, calibrationTimes, phraseAt, reviewPattern, summarize, turnAt,
 } from './rhythm.ts';
 import type { BeatEvent, Chart, Decision, Difficulty, Phrase, Turn } from './rhythm.ts';
@@ -17,21 +27,32 @@ import {
 import type { Resolution, Strike } from './motion.ts';
 import { createShowFrame, sampleMenu, sampleShow } from './show.ts';
 import { WorkshopStage } from './stage.ts';
+import { windLamp } from './lamp-signals.ts';
+import { workshopMove } from './workshop-moves.ts';
 import type { Frame } from './stage.ts';
 import { BeatFeedback } from './feedback.ts';
-import { gradeFor, recordBest, scoreBeats } from './score.ts';
-import { button, challengeResult, difficultyMenu, difficultyNames, panel, practiceResult, scenesMenu, titleMenu } from './menus.ts';
+import { gradeFor, recordBest, recordSceneBest, scoreBeats } from './score.ts';
+import {
+  formatSignedMs, getSettings, resetOffset, stepOffset, subscribeSettings, updateSettings,
+  type GameSettings,
+} from './settings.ts';
+import {
+  button, challengeResult, difficultyMenu, difficultyNames, panel, practiceResult, scenesMenu,
+  settingsModalHtml, settingsTriggerButton, titleMenu,
+} from './menus.ts';
 
 const charts = {
   practice: PRACTICE, 'practice-pair': PRACTICE_PAIR, 'practice-bar': PRACTICE_BAR,
   'practice-fill': PRACTICE_FILL, 'practice-stop': PRACTICE_STOP,
   easy: EASY_CHALLENGE, advanced: CHALLENGE,
+  'advanced-drill': PRACTICE_ADVANCED, 'advanced-pair': PRACTICE_PAIR, 'advanced-bar': PRACTICE_BAR,
+  'advanced-fill': PRACTICE_FILL, 'advanced-stop': PRACTICE_STOP,
 };
 type RoundMode = keyof typeof charts;
 type Mode = RoundMode | 'calibration';
 type ChartRound = { mode: RoundMode; chart: Chart; judge: Judge; from: Phrase };
 type Round = ChartRound | { mode: 'calibration'; taps: number[] };
-type Screen = 'scenes' | 'hill' | 'loading' | 'welcome' | 'difficulty' | 'arming' | 'playing' | 'paused' | 'practice-done'
+type Screen = 'home' | 'scenes' | 'hill' | 'sports' | 'loading' | 'welcome' | 'difficulty' | 'arming' | 'playing' | 'paused' | 'practice-done'
   | 'result' | 'calibrated' | 'error';
 
 const isChallenge = (mode: Mode): mode is Difficulty => mode === 'easy' || mode === 'advanced';
@@ -40,6 +61,9 @@ const stageElement = document.querySelector<HTMLElement>('.stage')!;
 const canvas = document.querySelector<HTMLCanvasElement>('#workshop')!;
 const overlay = document.querySelector<HTMLElement>('.overlay')!;
 const controls = document.querySelector<HTMLElement>('.controls')!;
+const songProgress = document.querySelector<HTMLElement>('.stage > .song-progress')!;
+const songProgressFill = songProgress.querySelector<HTMLElement>('i')!;
+const settingsBackdrop = document.querySelector<HTMLElement>('.settings-backdrop')!;
 const feedback = new BeatFeedback(controls);
 const countIn = document.querySelector<HTMLElement>('.count-in')!;
 const practiceTip = document.querySelector<HTMLElement>('.practice-tip')!;
@@ -49,11 +73,29 @@ const streetScore = document.querySelector<HTMLElement>('.street-score')!;
 const litCount = streetScore.querySelector('b')!;
 const streetWindows = streetScore.querySelector('.street-windows')!;
 const panes = CHALLENGE.phrases.map(() => streetWindows.appendChild(document.createElement('i')));
+const calibrationHud = document.createElement('div');
+calibrationHud.className = 'calibration-hud';
+calibrationHud.hidden = true;
+calibrationHud.setAttribute('aria-hidden', 'true');
+const calibrationDotsWrap = document.createElement('div');
+calibrationDotsWrap.className = 'calibration-dots';
+const calibrationDots = Array.from({ length: CALIBRATION_BEATS }, () => {
+  const dot = document.createElement('i');
+  dot.dataset.state = 'idle';
+  calibrationDotsWrap.appendChild(dot);
+  return dot;
+});
+const calibrationLive = document.createElement('div');
+calibrationLive.className = 'calibration-live';
+calibrationHud.append(calibrationDotsWrap, calibrationLive);
+controls.appendChild(calibrationHud);
+let lastCalibrationLiveHtml = '';
 const audio = new WorkshopAudio();
 let preview: AbortController | null = null;
-const storageKey = 'mallow-workshop/offset-ms';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const hill = new HillGame(document.querySelector<HTMLElement>('#hill')!, selectScene, reducedMotion);
+const town = new Town(stageElement, reducedMotion, () => playGreetingSound());
+const crossing = new Crossing(reducedMotion);
+const hill = new HillGame(document.querySelector<HTMLElement>('#hill')!, selectScene, reducedMotion, () => openSettings());
 
 const windowLevels = CHALLENGE.phrases.map(() => 0);
 const windowStarts = CHALLENGE.phrases.map(() => Infinity);
@@ -61,10 +103,14 @@ const windowGlints = CHALLENGE.phrases.map(() => -1);
 const workshopShow = createShowFrame();
 const titleShow = createShowFrame();
 const frame: Frame = {
-  poseFrame: REST, lamp: 0.45, press: 0, touch: 0,
+  poseFrame: REST, move: null, lamp: 0.45, press: 0, touch: 0,
   cueOne: 0, cueTwo: 0, echoCue: false, waitCue: false, sparkMs: null, sparkGrade: 'great', missLight: 0,
   windows: windowLevels, windowGlints, show: null, reducedMotion: false,
 };
+
+type CalibrationOrigin =
+  | { screen: 'welcome' | 'paused' | 'scenes' | 'hill' }
+  | { screen: 'sports'; sport: Sport };
 
 let stage: WorkshopStage;
 let screen: Screen = 'loading';
@@ -75,24 +121,192 @@ let strike: Strike | null = null;
 let resolution: Resolution | null = null;
 let restartMode: Mode = 'practice';
 let lastGameMode: RoundMode = restartMode;
-let calibrationReturn: 'welcome' | 'paused' = 'welcome';
+let calibrationOrigin: CalibrationOrigin = { screen: 'welcome' };
 let resultShow: { at: number; hits: number; chart: Chart; lastBeat?: BeatEvent } | null = null;
 let sequence = 0;
 let contextLost = false;
 let interruptedPanel: { screen: Screen; content: string } | null = null;
-let offsetMs = readOffset();
+let settingsOpen = false;
+let settingsTriggerFocus: HTMLElement | null = null;
+const initialSettings = getSettings();
+let offsetMs = initialSettings.offsetMs;
+stageElement.dataset.hillKey = String(initialSettings.hillKeyMode);
+const sports = new SportsGame(
+  document.querySelector<HTMLElement>('#sports')!,
+  selectScene,
+  reducedMotion,
+  () => getSettings().offsetMs,
+  () => openSettings(),
+);
+let lastScene = 'workshop';
+let signals: SceneGuide | undefined;
+connectPad(stageElement, stamp => {
+  if (screen === 'sports') sports.tap(stamp);
+  else if (screen === 'hill') hill.tap(stamp);
+  else if (screen === 'playing') tap(stamp);
+}, stamp => {
+  if (screen === 'sports') sports.release(stamp);
+  else if (screen === 'hill') hill.release(stamp);
+  else if (screen === 'playing' && round && round.mode !== 'calibration') round.judge.release(audio.position(stamp));
+});
 
-function readOffset(): number {
-  try {
-    const saved = Number(localStorage.getItem(storageKey));
-    return Number.isFinite(saved) && Math.abs(saved) <= MAX_CALIBRATION_MS ? saved : 0;
-  } catch {
-    return 0;
+function syncSettingsModal(s: GameSettings) {
+  if (!settingsOpen) return;
+  const muteBtn = settingsBackdrop.querySelector<HTMLButtonElement>('[data-settings="mute"]');
+  if (muteBtn) {
+    muteBtn.setAttribute('aria-pressed', String(s.muted));
+    muteBtn.textContent = s.muted ? '已静音' : '关闭';
+  }
+  const bgmInput = settingsBackdrop.querySelector<HTMLInputElement>('[data-settings="bgm"]');
+  const bgmPct = String(Math.round(s.bgmVolume * 100));
+  if (bgmInput && bgmInput.value !== bgmPct) bgmInput.value = bgmPct;
+  const bgmOut = settingsBackdrop.querySelector<HTMLElement>('[data-settings-out="bgm"]');
+  if (bgmOut) bgmOut.textContent = `${bgmPct}%`;
+  const sfxInput = settingsBackdrop.querySelector<HTMLInputElement>('[data-settings="sfx"]');
+  const sfxPct = String(Math.round(s.sfxVolume * 100));
+  if (sfxInput && sfxInput.value !== sfxPct) sfxInput.value = sfxPct;
+  const sfxOut = settingsBackdrop.querySelector<HTMLElement>('[data-settings-out="sfx"]');
+  if (sfxOut) sfxOut.textContent = `${sfxPct}%`;
+  const offsetOut = settingsBackdrop.querySelector<HTMLElement>('[data-settings-out="offset"]');
+  if (offsetOut) offsetOut.textContent = formatSignedMs(s.offsetMs);
+  const hillBtn = settingsBackdrop.querySelector<HTMLButtonElement>('[data-settings="hill-key"]');
+  if (hillBtn) {
+    hillBtn.setAttribute('aria-pressed', String(s.hillKeyMode));
+    hillBtn.textContent = s.hillKeyMode ? '已开启' : '关闭';
   }
 }
 
-function signed(value: number) {
-  return value > 0 ? `+${value}` : String(value);
+function openSettings() {
+  if (settingsOpen) return;
+  preview?.abort();
+  settingsTriggerFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  settingsOpen = true;
+  const canCalibrate = !contextLost && screen !== 'playing' && screen !== 'arming' && screen !== 'loading';
+  settingsBackdrop.innerHTML = settingsModalHtml(getSettings(), canCalibrate);
+  settingsBackdrop.hidden = false;
+  settingsBackdrop.querySelector<HTMLElement>('.settings-close, button, input')?.focus({ preventScroll: true });
+}
+
+function closeSettings(restoreFocus = true) {
+  if (!settingsOpen) return;
+  settingsOpen = false;
+  settingsBackdrop.hidden = true;
+  settingsBackdrop.innerHTML = '';
+  if (restoreFocus && settingsTriggerFocus?.isConnected) {
+    settingsTriggerFocus.focus({ preventScroll: true });
+  }
+  settingsTriggerFocus = null;
+}
+
+function calibrationReturnLabel(): string {
+  switch (calibrationOrigin.screen) {
+    case 'paused': return '返回暂停';
+    case 'scenes': return '返回选关';
+    case 'hill': return '返回山丘';
+    case 'sports': return '返回运动场';
+    default: return '回到标题';
+  }
+}
+
+function returnFromCalibration() {
+  restartMode = lastGameMode;
+  switch (calibrationOrigin.screen) {
+    case 'paused': paused(); break;
+    case 'scenes': selectScene(); break;
+    case 'hill': enterScene('hill'); break;
+    case 'sports': enterScene(calibrationOrigin.sport); break;
+    default: welcome(); break;
+  }
+}
+
+async function startCalibrationFromModal() {
+  if (screen === 'scenes') calibrationOrigin = { screen: 'scenes' };
+  else if (screen === 'hill') calibrationOrigin = { screen: 'hill' };
+  else if (screen === 'sports') {
+    const sport = (document.querySelector<HTMLElement>('#sports')?.dataset.sport ?? lastScene) as Sport;
+    calibrationOrigin = { screen: 'sports', sport };
+  } else if (screen === 'paused') calibrationOrigin = { screen: 'paused' };
+  else calibrationOrigin = { screen: 'welcome' };
+  closeSettings(false);
+  if (screen === 'hill' || screen === 'sports') {
+    hill.leave();
+    sports.leave();
+  }
+  if (!ready) {
+    void audio.unlock().catch(() => {});
+    const ok = await initialize(false);
+    if (!ok) return;
+  }
+  void start('calibration');
+}
+
+settingsBackdrop.addEventListener('click', (event) => {
+  if (event.target === settingsBackdrop) {
+    closeSettings();
+    return;
+  }
+  const btn = (event.target as Element).closest<HTMLButtonElement>('[data-settings]');
+  switch (btn?.dataset.settings) {
+    case 'close': closeSettings(); break;
+    case 'mute': updateSettings({ muted: !getSettings().muted }); break;
+    case 'hill-key': updateSettings({ hillKeyMode: !getSettings().hillKeyMode }); break;
+    case 'offset-minus': stepOffset(-5); break;
+    case 'offset-plus': stepOffset(5); break;
+    case 'offset-reset': resetOffset(); break;
+    case 'calibrate': void startCalibrationFromModal(); break;
+  }
+});
+
+settingsBackdrop.addEventListener('input', (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement)) return;
+  if (target.dataset.settings === 'bgm') updateSettings({ bgmVolume: Number(target.value) / 100 });
+  else if (target.dataset.settings === 'sfx') updateSettings({ sfxVolume: Number(target.value) / 100 });
+});
+
+subscribeSettings((s) => {
+  offsetMs = s.offsetMs;
+  stageElement.dataset.hillKey = String(s.hillKeyMode);
+  syncSettingsModal(s);
+  if (screen === 'paused') {
+    const readout = overlay.querySelector<HTMLElement>('[data-offset-readout]');
+    if (readout) readout.textContent = formatSignedMs(s.offsetMs);
+  }
+  if (screen === 'scenes') {
+    const hillTag = overlay.querySelector<HTMLElement>('.scene-card[data-action="hill"] .scene-mic-tag');
+    if (hillTag) {
+      const svg = hillTag.querySelector('svg');
+      hillTag.textContent = '';
+      if (svg) hillTag.appendChild(svg);
+      hillTag.append(s.hillKeyMode ? '按键/麦' : '麦克风');
+    }
+  }
+});
+
+function paintCalibrationHud(taps: readonly number[], currentBeat: number) {
+  const offsets = new Map<number, number>();
+  for (const time of taps) {
+    const beat = calibrationTimes.findIndex(at => Math.abs(time - at) <= BEAT_MS * 0.45);
+    if (beat < 0 || offsets.has(beat)) continue;
+    offsets.set(beat, time - calibrationTimes[beat]);
+  }
+  for (let i = 0; i < calibrationDots.length; i += 1) {
+    const state = offsets.has(i) ? 'hit' : i === currentBeat ? 'now' : 'idle';
+    if (calibrationDots[i].dataset.state !== state) calibrationDots[i].dataset.state = state;
+  }
+  const matched = offsets.size;
+  let liveHtml = `已跟拍 <b>${matched} / ${CALIBRATION_BEATS}</b>`;
+  if (matched >= 3) {
+    const sorted = [...offsets.values()].sort((a, b) => a - b);
+    const middle = Math.floor(sorted.length / 2);
+    const median = sorted.length % 2 === 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle];
+    const clamped = Math.round(Math.max(-MAX_CALIBRATION_MS, Math.min(MAX_CALIBRATION_MS, median)));
+    liveHtml += ` · 预估 <b>${formatSignedMs(clamped)}</b>`;
+  }
+  if (liveHtml !== lastCalibrationLiveHtml) {
+    lastCalibrationLiveHtml = liveHtml;
+    calibrationLive.innerHTML = liveHtml;
+  }
 }
 
 function setHint(element: HTMLElement, value: string, phase?: 'call' | 'reply') {
@@ -135,14 +349,29 @@ function show(next: Screen, content = '', focus = true) {
   preview?.abort();
   screen = next;
   stageElement.dataset.screen = next;
+  town.visible(next === 'home');
   stageElement.toggleAttribute('data-curtain', next === 'result' && !reducedMotion.matches);
   stageElement.dataset.keyDown = 'false';
   controls.hidden = next !== 'playing';
   overlay.hidden = content.length === 0;
   overlay.innerHTML = content;
+  if (next !== 'sports' && next !== 'hill') {
+    const calibrating = round?.mode === 'calibration'
+      || (restartMode === 'calibration' && (next === 'arming' || next === 'paused' || next === 'calibrated'));
+    present(stageElement, next, calibrating ? '延迟校准' : '夜灯工坊');
+  }
   setHint(countIn, '');
   setHint(practiceTip, '');
   beatGuide.hidden = true;
+  calibrationHud.hidden = next !== 'playing' || round?.mode !== 'calibration';
+  if (!calibrationHud.hidden) paintCalibrationHud([], -1);
+  if (next !== 'sports' && next !== 'hill') {
+    songProgress.hidden = next !== 'playing' || !round || round.mode === 'calibration';
+    songProgressFill.style.setProperty('--progress', '0');
+  } else {
+    songProgress.hidden = true;
+    songProgressFill.style.setProperty('--progress', '0');
+  }
   streetScore.hidden = next !== 'playing' || !round || !isChallenge(round.mode);
   if (!streetScore.hidden) {
     litCount.textContent = String(windowLevels.filter(level => level > 0).length).padStart(2, '0');
@@ -152,9 +381,38 @@ function show(next: Screen, content = '', focus = true) {
   requestPaint();
 }
 
+function home() {
+  show('home');
+}
+
 function selectScene() {
-  hill.leave();
-  show('scenes', scenesMenu());
+  closeSettings(false);
+  preview?.abort();
+  void crossing.travel(async () => {
+    hill.leave();
+    sports.leave();
+    show('scenes', scenesMenu(), false);
+    overlay.querySelector<HTMLButtonElement>(`[data-action="${lastScene}"]`)?.focus({ preventScroll: true });
+    await Promise.allSettled([...overlay.querySelectorAll('img')].map(img => img.decode()));
+  }, screen !== 'home');
+}
+
+function enterScene(action: string) {
+  closeSettings(false);
+  lastScene = action;
+  void crossing.travel(() => {
+    if (action === 'aerobics' || action === 'ski' || action === 'surf') {
+      show('sports');
+      return sports.enter(action);
+    }
+    if (action === 'hill') {
+      show('hill');
+      return hill.enter();
+    }
+    if (contextLost) show('error', panel('工坊暂时无法打开', '<p>图形设备正在恢复。</p>', button('scenes', '切换场景')));
+    else if (ready) welcome();
+    else return initialize().then(() => {});
+  });
 }
 
 function welcome() {
@@ -170,11 +428,11 @@ function paused() {
   const difficulty = isChallenge(restartMode) ? `${difficultyNames[restartMode]} · ` : '';
   const resume = checkpoint?.mode === restartMode ? checkpoint : null;
   const detail = resume ? `倒数四拍，从第 ${resume.from.index + 1} 句开头继续` : '可重新开始';
-  const back = restartMode === 'calibration' && calibrationReturn === 'paused'
-    ? button('calibration-return', '返回暂停', true) : '';
-  show('paused', panel('已暂停', `<p>${difficulty}${detail} · 延迟补偿 <span class="digits">${signed(offsetMs)} ms</span></p>`,
+  const back = restartMode === 'calibration' && calibrationOrigin.screen !== 'welcome'
+    ? button('calibration-return', calibrationReturnLabel(), true) : '';
+  show('paused', panel('已暂停', `<p>${difficulty}${detail} · 延迟补偿 <span class="digits" data-offset-readout>${formatSignedMs(offsetMs)}</span></p>`,
     (resume ? button('resume', '继续游戏') : '') + button('restart', next, !!resume)
-      + (restartMode === 'calibration' ? back : button('calibrate', '延迟校准', true))
+      + (restartMode === 'calibration' ? back : button('settings', '设置 / 校准', true))
       + button('title', '回到标题', true)));
 }
 
@@ -219,7 +477,7 @@ async function start(mode: Mode, resume = false) {
     } else {
       const chart = charts[mode];
       const from = saved?.from ?? chart.phrases[0];
-      const judge = saved?.judge ?? new Judge(chart, offsetMs);
+      const judge = saved?.judge ?? new Judge(chart, offsetMs, mode.startsWith('advanced'));
       if (saved) {
         judge.rewind(from, offsetMs);
         feedback.reset(judge.beats(from.startMs));
@@ -236,17 +494,24 @@ async function start(mode: Mode, resume = false) {
       checkpoint = null;
     }
     show('playing');
+    const fromMs = round.mode === 'calibration' ? 0 : round.from.startMs;
+    signals = mode.startsWith('advanced') && round.mode !== 'calibration'
+      ? new SceneGuide(round.judge.notes, fromMs, BEAT_MS, HIT_WINDOW_MS + MISS_GRACE_MS)
+      : undefined;
+    if (signals) advancedControls(stageElement, 'workshop');
     stageElement.focus({ preventScroll: true });
   } catch (error) {
     if (attempt !== sequence) return;
-    console.error('Mallow audio setup failed', error);
+    if (typeof AudioContext === 'function') console.error('Mallow audio setup failed', error);
     audio.stop();
     round = null;
-    show('error', panel('音频暂时无法播放', '<p>检查配乐文件和浏览器的声音输出后重试。</p>', button('retry-audio', '重试')));
+    show('error', panel('音频暂时无法播放', `<p>${playbackHint()}</p>`,
+      button('retry-audio', '重试') + button('title', '回到标题', true)));
   }
 }
 
 function interrupt() {
+  if (screen === 'sports') return sports.interrupt();
   if (screen === 'hill') return hill.interrupt();
   preview?.abort();
   if (!round && screen !== 'arming') return;
@@ -270,18 +535,13 @@ function finish(run: Round, now: number) {
   if (run.mode === 'calibration') {
     const measured = calibrationOffset(run.taps);
     if (measured !== null) {
-      offsetMs = measured;
-      try {
-        localStorage.setItem(storageKey, String(offsetMs));
-      } catch {
-        // The offset still applies to this tab when browser storage is disabled.
-      }
+      updateSettings({ offsetMs: measured });
     }
     const detail = measured === null
-      ? '<p>跟拍次数不足。请跟着低音和刷鼓，每拍按一次空格。</p>'
-      : `<p>本轮延迟补偿 <span class="digits">${signed(offsetMs)} ms</span></p>`;
+      ? '<p>跟拍次数不足。请跟着低音和刷鼓，每拍轻点一次。</p>'
+      : `<p>本轮延迟补偿 <span class="digits">${formatSignedMs(offsetMs)}</span></p>`;
     show('calibrated', panel('跟拍校准', detail,
-      button('calibration-return', calibrationReturn === 'welcome' ? '回到标题' : '返回暂停') + button('restart', '再校准', true)));
+      button('calibration-return', calibrationReturnLabel()) + button('restart', '再校准', true)));
     return;
   }
 
@@ -290,7 +550,7 @@ function finish(run: Round, now: number) {
   const score = scoreBeats(beats);
   resultShow = { at: now, hits: total.hit, chart: run.chart, lastBeat: beats.at(-1) };
   if (!isChallenge(run.mode)) {
-    show('practice-done', practiceResult(patterns, score));
+    show('practice-done', practiceResult(patterns, score, run.mode.startsWith('advanced')));
     return;
   }
 
@@ -298,6 +558,13 @@ function finish(run: Round, now: number) {
     windowLevels[index] = run.judge.decisions[index]?.verdict === 'hit' ? 1 : 0;
   });
   const best = recordBest(run.mode, score.score);
+  recordSceneBest(
+    'workshop',
+    run.mode,
+    score.score,
+    score.counts.miss === 0 && score.counts.extra === 0,
+    score.score === 100000,
+  );
   show('result', challengeResult(run.mode, total, run.chart.phrases.length, patterns, reviewPattern(patterns), score, best));
 }
 
@@ -335,13 +602,17 @@ let pendingFrame: number | null = null;
 let nextMenuFrame = 0;
 
 function requestPaint() {
-  if (!ready || contextLost || document.hidden || pendingFrame !== null || screen === 'scenes' || screen === 'hill') return;
+  if (!ready || contextLost || document.hidden || pendingFrame !== null || outsideWorkshop()) return;
   pendingFrame = requestAnimationFrame(renderFrame);
+}
+
+function outsideWorkshop() {
+  return screen === 'home' || screen === 'scenes' || screen === 'hill' || screen === 'sports';
 }
 
 function renderFrame(now: number) {
   pendingFrame = null;
-  if (contextLost || document.hidden || screen === 'scenes' || screen === 'hill') return;
+  if (contextLost || document.hidden || outsideWorkshop()) return;
   const menu = screen === 'welcome' || screen === 'difficulty';
   if (menu && !reducedMotion.matches) {
     if (now < nextMenuFrame - 1) return requestPaint();
@@ -358,6 +629,8 @@ function renderFrame(now: number) {
 function paint(now: number) {
   if (contextLost) return;
   frame.poseFrame = REST;
+  frame.move = null;
+  frame.signals = undefined;
   frame.lamp = screen === 'welcome' ? 0.47 : screen === 'result' ? 0.56 : 0.17;
   frame.press = 0;
   frame.touch = 0;
@@ -388,28 +661,37 @@ function paint(now: number) {
     const count = Math.ceil(-elapsed / BEAT_MS);
     const counting = count > 0 && count <= COUNT_IN_BEATS;
     setHint(countIn, counting ? String(count) : '');
+    setCountingVisual(stageElement, counting);
     if (round.mode === 'calibration') {
+      setHoldVisual(stageElement, false, 0);
       if (songMs >= CALIBRATION_DURATION_MS) {
         finish(round, now);
       } else {
         let beat = CALIBRATION_BEATS - 1;
         while (beat >= 0 && songMs < calibrationTimes[beat]) beat--;
         setHint(practiceTip, `听着音乐每拍按一下  ${beat + 1} / ${CALIBRATION_BEATS}`);
+        paintCalibrationHud(round.taps, beat);
         if (counting) frame.poseFrame = countInTile(elapsed, frame.reducedMotion);
         if (beat >= 0) frame.cueTwo = recoil(songMs - calibrationTimes[beat]);
       }
     } else if (songMs >= round.chart.durationMs) {
+      setHoldVisual(stageElement, false, 0);
+      songProgressFill.style.setProperty('--progress', '1');
       for (const decision of round.judge.advance(songMs)) applyDecision(decision, null, round.mode, songMs);
       if (isChallenge(round.mode)) frame.lamp = 0.56;
       finish(round, now);
     } else if (elapsed >= 0) {
+      songProgressFill.style.setProperty('--progress', clamp(songMs / round.chart.durationMs).toFixed(4));
       const { chart, judge, mode } = round;
       const phrase = phraseAt(chart, songMs)!;
       const turn = turnAt(phrase, songMs)!;
       for (const decision of judge.advance(songMs)) applyDecision(decision, turn, mode, songMs);
+      frame.signals = signals?.sample(songMs, judge.sustain, offsetMs);
+      const prop = frame.signals?.prop;
+      setHoldVisual(stageElement, prop?.state === 'hold', prop?.progress ?? 0);
       const beats = judge.beats(songMs);
       feedback.paint(beats, songMs);
-      paintGuide(turn, songMs, judge);
+      if (!signals) paintGuide(turn, songMs, judge);
       if (isChallenge(mode)) {
         sampleShow(workshopShow, songMs, turn, offsetMs, frame.reducedMotion);
         frame.show = workshopShow;
@@ -434,14 +716,20 @@ function paint(now: number) {
       paintExchange(turn, songMs, next);
       // Match the latest judgement even during the next windup. Ignore pre-pause history.
       const latest = beats.at(-1);
+      frame.move = workshopMove(turn, chart.sourceStartMs, songMs, frame.press,
+        latest && latest.atMs >= round.from.startMs ? latest : undefined, offsetMs, frame.reducedMotion);
       if (latest && latest.atMs >= round.from.startMs) {
         const age = reactionAge(latest, songMs, offsetMs);
         frame.poseFrame = reactionTile(frame.poseFrame, latest, age, frame.reducedMotion);
         if (latest.verdict === 'miss') frame.missLight = missFade(age);
       }
+      if (frame.signals?.prop) windLamp(frame, frame.signals.prop);
     } else if (counting) {
+      songProgressFill.style.setProperty('--progress', '0');
+      setHoldVisual(stageElement, false, 0);
       const first = round.from.turns[0];
-      setHint(practiceTip, instructions[first.pattern].call, 'call');
+      frame.signals = signals?.sample(songMs, round.judge.sustain, offsetMs);
+      if (!signals) setHint(practiceTip, instructions[first.pattern].call, 'call');
       frame.poseFrame = countInTile(elapsed, frame.reducedMotion);
       if (!frame.reducedMotion && first.callMs[0] - songMs < PREPARE_MS) {
         frame.poseFrame = grooveTile(first, songMs, null, false);
@@ -517,50 +805,79 @@ function paintExchange(turn: Turn, songMs: number, next?: Turn) {
   if (resolution.verdict === 'hit') frame.lamp += (1 - frame.lamp) * 0.65 * (1 - ease(age / 370));
 }
 
+stageElement.addEventListener('click', event => {
+  if (crossing.busy) event.stopPropagation();
+}, true);
+
 stageElement.addEventListener('click', (event) => {
-  if (screen === 'hill') return;
+  if (screen === 'result' && stageElement.hasAttribute('data-curtain')) {
+    stageElement.removeAttribute('data-curtain');
+    if (!(event.target as Element).closest('button')) return;
+  }
   const target = (event.target as Element).closest<HTMLButtonElement>('[data-action]');
   const action = target?.dataset.action;
-  if (action === 'scenes') return selectScene();
-  if (action === 'workshop') {
-    if (ready && !contextLost) welcome();
-    else if (contextLost) show('error', panel('工坊暂时无法打开', '<p>图形设备正在恢复。</p>', button('scenes', '切换场景')));
-    else void initialize();
-    return;
-  }
-  if (action === 'hill') {
-    show('hill');
-    void hill.enter();
-    return;
-  }
+  if (action === 'settings') return openSettings();
+  if (screen === 'hill' || screen === 'sports') return;
+  if (action === 'enter' || action === 'scenes') return selectScene();
+  if (action === 'home') return void crossing.travel(home, true);
+  if (action && screen === 'scenes') return enterScene(action);
   if (target && action === 'preview') void togglePreview(target);
   if (action === 'pause') interrupt();
-  if (action === 'challenge') show('difficulty', difficultyMenu());
+  if (action === 'challenge') show('difficulty', settingsTriggerButton('音频与延迟设置') + difficultyMenu());
   if (action && Object.hasOwn(charts, action)) void start(action as RoundMode);
   if (action === 'restart') void start(restartMode);
   if (action === 'resume' || action === 'retry-audio') void start(restartMode, true);
   if (action === 'calibrate') {
-    calibrationReturn = screen === 'welcome' ? 'welcome' : 'paused';
+    calibrationOrigin = { screen: screen === 'paused' ? 'paused' : 'welcome' };
     void start('calibration');
   }
   if (action === 'calibration-return') {
-    restartMode = lastGameMode;
-    if (calibrationReturn === 'welcome') welcome();
-    else paused();
+    returnFromCalibration();
   }
   if (action === 'title') welcome();
   if (action === 'reload') location.reload();
 });
 
 window.addEventListener('keydown', (event) => {
-  if (screen === 'hill') {
-    if (event.code === 'Escape') hill.escape();
+  if (event.defaultPrevented) return;
+  if (settingsOpen) {
+    if (event.code === 'Escape') {
+      event.preventDefault();
+      closeSettings();
+    }
     return;
   }
+  if (crossing.busy) {
+    if (['Escape', 'Enter', 'Space'].includes(event.code)) event.preventDefault();
+    return;
+  }
+  if (screen === 'home' && ['Enter', 'Space'].includes(event.code) && !(event.target instanceof HTMLButtonElement)) {
+    event.preventDefault();
+    if (!event.repeat) selectScene();
+    return;
+  }
+  if (event.code === 'Escape' && screen === 'scenes') return void crossing.travel(home, true);
+  if (screen === 'sports') return sports.key(event);
+  if (screen === 'hill') return hill.key(event);
   if (screen === 'scenes' && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.code)) {
     event.preventDefault();
-    const first = event.code === 'ArrowLeft' || event.code === 'ArrowUp';
-    overlay.querySelectorAll<HTMLButtonElement>('.scene-card')[first ? 0 : 1].focus();
+    const cards = Array.from(overlay.querySelectorAll<HTMLButtonElement>('.scene-card'));
+    const index = Math.max(0, cards.findIndex(card => card === document.activeElement));
+    const step = event.code === 'ArrowLeft' || event.code === 'ArrowUp' ? -1 : 1;
+    let next = (index + step + cards.length) % cards.length;
+    if (event.code === 'ArrowUp' || event.code === 'ArrowDown') {
+      // Follow the nearest card in the next visual row in either orientation.
+      const point = cards[index].getBoundingClientRect();
+      let best = Infinity;
+      cards.forEach((card, i) => {
+        const rect = card.getBoundingClientRect();
+        const dy = (rect.top - point.top) * step;
+        if (dy < point.height / 2) return;
+        const distance = dy + Math.abs(rect.left + rect.width / 2 - point.left - point.width / 2);
+        if (distance < best) { best = distance; next = i; }
+      });
+    }
+    cards[next].focus({ preventScroll: true });
     return;
   }
   if (event.code === 'Escape' && preview) {
@@ -574,20 +891,34 @@ window.addEventListener('keydown', (event) => {
     stageElement.querySelector<HTMLElement>('[data-action="challenge"]')?.focus({ preventScroll: true });
     return;
   }
+  if (event.code === 'Escape' && screen === 'paused') {
+    event.preventDefault();
+    if (event.repeat) return;
+    if (checkpoint?.mode === restartMode) void start(restartMode, true);
+    else if (restartMode === 'calibration') returnFromCalibration();
+    else welcome();
+    return;
+  }
   if (event.code === 'Escape' && (round || screen === 'arming')) {
     event.preventDefault();
     interrupt();
+    return;
   }
-  if (event.code !== 'Space' || !round || event.altKey || event.ctrlKey || event.metaKey
-      || event.isComposing || event.target instanceof HTMLButtonElement) return;
-  event.preventDefault();
-  if (event.repeat) return;
-  stageElement.dataset.keyDown = 'true';
-  tap(event.timeStamp);
-});
-
-window.addEventListener('keyup', (event) => {
-  if (event.code === 'Space') stageElement.dataset.keyDown = 'false';
+  if (event.code === 'KeyR' && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey
+      && (screen === 'paused' || screen === 'result' || screen === 'practice-done')) {
+    event.preventDefault();
+    if (!event.repeat) void start(restartMode);
+    return;
+  }
+  if (event.code === 'Space' && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey
+      && !(event.target instanceof HTMLButtonElement)
+      && !(event.target instanceof HTMLInputElement)
+      && !(event.target instanceof HTMLSelectElement)
+      && !(event.target instanceof HTMLTextAreaElement)
+      && (screen === 'welcome' || screen === 'paused' || screen === 'result' || screen === 'practice-done' || screen === 'difficulty')) {
+    event.preventDefault();
+    if (!event.repeat) overlay.querySelector<HTMLButtonElement>('button.gold, .panel button')?.click();
+  }
 });
 window.addEventListener('blur', interrupt);
 reducedMotion.addEventListener('change', requestPaint);
@@ -602,7 +933,7 @@ document.addEventListener('visibilitychange', () => {
 canvas.addEventListener('webglcontextlost', (event) => {
   event.preventDefault();
   contextLost = true;
-  if (screen === 'hill' || screen === 'scenes') return;
+  if (outsideWorkshop()) return;
   interrupt();
   interruptedPanel = { screen, content: overlay.innerHTML };
   show('error', panel('画面暂时断开', '<p>等待图形设备恢复，或重新加载游戏。</p>', button('reload', '重新加载')));
@@ -611,23 +942,25 @@ canvas.addEventListener('webglcontextrestored', () => {
   contextLost = false;
   const previous = interruptedPanel;
   interruptedPanel = null;
-  if (screen === 'hill' || screen === 'scenes') return;
+  if (outsideWorkshop()) return;
   if (previous && previous.screen !== 'loading') show(previous.screen, previous.content);
   else if (ready) welcome();
 });
 
-async function initialize() {
+async function initialize(showWelcome = true): Promise<boolean> {
   show('loading', panel('Mallow 的夜灯工坊', '<p>正在布置工作台…</p>'), false);
   try {
     stage = new WorkshopStage(canvas);
     await stage.load();
     ready = true;
-    if (!contextLost) welcome();
+    if (!contextLost && showWelcome) welcome();
+    return !contextLost;
   } catch (error) {
     console.error('Mallow workshop setup failed', error);
     show('error', panel('工坊暂时无法打开', '<p>请检查资源是否加载，并在支持 WebGL 2 的浏览器中重试。</p>',
       button('scenes', '切换场景') + button('reload', '重新加载')));
+    return false;
   }
 }
 
-selectScene();
+home();

@@ -693,30 +693,3 @@ button { cursor: pointer; }
   .title-menu { width: 49%; height: 34%; right: 2%; }
   .title-actions { inset-inline: 5%; }
 }
-
-/* On narrow portrait screens the empty space around the 16:9 stage holds the menus. */
-@media (max-aspect-ratio: 4/5) and (max-width: 860px) {
-  .stage { overflow: visible; }
-  .title-menu { width: 80%; height: 31cqw; top: -33cqw; right: 10%; }
-  .title-actions { inset-inline: 8%; }
-  .title-actions .wood-button { font-size: 3cqw; }
-  .opening-rule { font-size: 2.9cqw; }
-  .music-credit { bottom: auto; top: 105%; text-align: center; }
-  .beat-report { top: -30cqw; right: 5%; transform: scale(2.09); transform-origin: top right; }
-  .score-menu, .practice-menu {
-    left: 2%; right: 2%; top: 106%; bottom: auto; height: 28cqw;
-    padding-inline: 4cqw; justify-content: center;
-  }
-  .score-menu { flex-direction: column; gap: 1.4cqw; }
-  .practice-menu { grid-template-columns: 1fr; align-content: center; gap: 1.4cqw; }
-  .practice-menu h1, .score-details h1 { display: none; }
-  .practice-menu .score-actions { display: grid; grid-template-columns: repeat(4, auto); justify-content: center; max-width: none; }
-  .practice-menu li { grid-template-columns: auto auto 1fr auto; gap: 1.25cqw; }
-  .practice-menu h2, .pattern-scores, .tally, .result-label { font-size: 2.6cqw; }
-  .pattern-scores { justify-content: center; }
-  .score-overview { justify-content: center; gap: 2cqw; }
-  .result-score { font-size: 6cqw; }
-  .practice-menu strong { font-size: 3.8cqw; }
-  .score-actions .wood-button, .practice-menu .wood-button { font-size: 2.8cqw; padding: 1cqw 2cqw; }
-  .score-actions .wood-button { min-height: 6.4cqw; }
-}

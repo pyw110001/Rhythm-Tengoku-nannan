@@ -1,0 +1,110 @@
+.stage[data-screen=sports] #workshop { visibility: hidden; }
+#sports, #sports canvas, .sport-ui {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#sports {
+  --sport-accent: #ffb791;
+  user-select: none;
+  background: #261a35;
+}
+#sports[data-sport=ski] { --sport-accent: #95f2ee; }
+#sports[data-sport=surf] { --sport-accent: #ffe684; }
+#sports canvas { image-rendering: pixelated; }
+#sports[data-phase=loading] canvas { visibility: hidden; }
+#sports[data-phase=playing] canvas { touch-action: none; cursor: pointer; }
+.sport-ui { pointer-events: none; }
+.sport-ui button { pointer-events: auto; touch-action: manipulation; }
+
+/* Carry the hill's wooden signs and the workshop's buttons across the three scenes. */
+.sport-board h1::before, .sport-board h1::after { color: var(--sport-accent); }
+.sport-keys, .sport-keys span, .sport-grades {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sport-keys, .sport-grades, .sport-summary {
+  font-size: max(10px, 1.2cqw);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.sport-keys {
+  gap: 1.1em;
+  margin: -.15em 0 1.3em;
+  color: #ffe5bc;
+}
+.sport-keys span { gap: .35em; }
+.sport-keys b {
+  width: 1.55em;
+  background: #382023;
+  border: max(1px, .11cqw) solid #ad7148;
+  font: 700 1.2em/1.4 var(--pixel);
+  color: #deb493;
+  text-shadow: none;
+}
+.sport-keys .accent {
+  color: #361f21;
+  background: var(--sport-accent);
+  border-color: #fff3d1;
+  box-shadow: inset 0 -.14em #75321d47;
+}
+.sport-score {
+  pointer-events: none;
+  min-width: 9cqw;
+  text-align: center;
+}
+.sport-score b { color: #ffdb86; }
+.sport-score small {
+  display: block;
+  font: 700 .7em/1.3 var(--pixel);
+  color: var(--sport-accent);
+}
+.sport-count, .sport-verdict {
+  position: absolute;
+  top: 14.5%;
+  left: 50%;
+  translate: -50% -50%;
+  color: #ffe177;
+  font: 700 max(20px, 3.5cqw)/1 var(--pixel);
+  letter-spacing: .04em;
+  text-shadow: 0 .08em #3c192e;
+  -webkit-text-stroke: .09em #3c192e;
+  paint-order: stroke fill;
+}
+.sport-count {
+  top: 18%;
+  font-size: max(30px, 6cqw);
+  color: #ffe6a7;
+}
+.sport-verdict[data-grade=good] { color: #a1ffef; }
+#sports[data-sport=surf] .sport-verdict { left: 24%; top: 14%; }
+#sports[data-sport=ski] .sport-verdict { left: 78%; top: 16%; }
+.sport-verdict[data-grade=miss] { color: #ffaba1; }
+.sport-verdict[data-grade=extra] {
+  color: #ffc8a6;
+  font: 900 max(17px, 2.46cqw)/1 "Microsoft YaHei UI", "PingFang SC", sans-serif;
+}
+.sport-points {
+  display: block;
+  color: var(--sport-accent);
+  font: 700 max(24px, 4.26cqw)/1.2 var(--pixel);
+  letter-spacing: .03em;
+}
+.sport-grades {
+  margin: .8em 0 1.15em;
+  padding-top: .6em;
+  justify-content: space-evenly;
+  color: #f2c799;
+  border-top: 1px solid #a55c40;
+}
+.sport-grades b { color: #fff1cd; font: 700 1.28em/1 var(--pixel); }
+@container (max-width: 610px) {
+  .sport-board { width: 43%; }
+  .sport-board .hill-actions { gap: 3px; }
+  .sport-keys { margin-bottom: .7em; gap: .5em; }
+  .sport-keys span { gap: .15em; }
+  .sport-grades { margin: .5em 0 .8em; }
+  .sport-grades b { display: block; }
+}

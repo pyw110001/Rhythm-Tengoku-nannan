@@ -1,4 +1,3 @@
-/* Interactive frame edges follow the approved 1672 × 941 title painting. */
 .stage:is([data-screen="scenes"], [data-screen="hill"]) #workshop { visibility: hidden; }
 .scene-picker, .scene-art, #hill, #hill canvas, .hill-ui {
   position: absolute;
@@ -7,39 +6,189 @@
   height: 100%;
 }
 .scene-picker, #hill { user-select: none; }
-.scene-art { pointer-events: none; }
+/* The landscape fills the viewport. Keep the menu inside the 16:9 play area. */
+.stage[data-screen=scenes] {
+  width: 100vw;
+  height: 100dvh;
+  aspect-ratio: auto;
+  overflow: hidden;
+}
+.stage[data-screen=scenes] .overlay {
+  container-type: inline-size;
+  width: min(100vw, 177.7778dvh);
+  margin-inline: auto;
+  padding: 0;
+}
+.scene-picker > picture { display: contents; }
+.scene-art {
+  left: 50%;
+  width: 100vw;
+  translate: -50% 0;
+  pointer-events: none;
+  object-fit: cover;
+  object-position: 58% 93%;
+}
+.scene-picker {
+  --painting: url("/art/scenes.webp");
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 1.8cqw;
+  padding-bottom: 3.65cqw;
+  background: linear-gradient(#514e9c, #915c9c 45%, #fa998c 80%, #2d274f);
+  font-family: "STZhongsong", "华文中宋", "Songti SC", "Noto Serif CJK SC", "SimSun", serif;
+}
+.scene-picker h1 {
+  position: relative;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: .38em;
+  font-size: 4.72cqw;
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: .08em;
+  color: #ffe4b7;
+  -webkit-text-stroke: .022em;
+  text-shadow: .02em .045em #91585b, .04em .09em #422c66, 0 .11em .14em #34204c96;
+}
+.scene-picker h1::before, .scene-picker h1::after {
+  content: "";
+  width: .67em;
+  aspect-ratio: 1;
+  background: radial-gradient(#ffec9e, #ffbc3d 58%, #d7782e);
+  clip-path: polygon(47% 0,53% 0,60% 25%,73% 39%,100% 47%,100% 53%,73% 61%,60% 75%,
+    53% 100%,47% 100%,40% 75%,27% 61%,0 53%,0 47%,27% 39%,40% 25%);
+}
+.scene-grid {
+  width: 91.5%;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1.9cqw 3.25cqw;
+}
 .scene-card {
+  grid-column: span 2;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.395;
   appearance: none;
   padding: 0;
   border: 0;
-  position: absolute;
   pointer-events: auto;
-  top: 18.35%;
-  left: 5.55%;
-  width: 43.1%;
-  height: 60.5%;
-  border-radius: 2.3cqw;
   background: transparent;
-  outline-offset: .37cqw;
+  filter: drop-shadow(0 .25cqw #2c15297d) drop-shadow(0 .35cqw .4cqw #25133845);
+  font: inherit;
+  outline: none;
   touch-action: manipulation;
 }
-.scene-card[data-action=hill] { left: 51.4%; }
-.scene-card:is(:hover, :focus-visible) {
-  box-shadow: inset 0 0 2.1cqw .1cqw #ffdc8c6b, 0 0 1.3cqw #ffe0a188;
-  outline: .19cqw solid #ffe39a;
+.scene-card:first-child { grid-column: 2 / span 2; }
+/* The brass fillets and bolted wood come from the original 1672 × 941 painting.
+   The frame occupies (93,171)–(812,653), its plaque (178,614)–(736,742). */
+.scene-frame {
+  position: absolute;
+  inset: 0 0 18%;
+  background: var(--painting) 9.76% 37.25% / 232.55% 195.23% no-repeat;
+  clip-path: polygon(4.5% 0,95.5% 0,96% 3%,98% 6%,100% 7%,100% 93%,98% 94%,96% 97%,
+    95.5% 100%,4.5% 100%,4% 97%,2% 94%,0 93%,0 7%,2% 6%,4% 3%);
 }
-.scene-card:is(:hover, :focus-visible)::before {
+.scene-view {
+  position: absolute;
+  inset: 5.5% 3.5%;
+  overflow: hidden;
+  background: #352437;
+  clip-path: polygon(3.5% 0,96.5% 0,98% 4%,100% 6%,100% 94%,98% 96%,96.5% 100%,
+    3.5% 100%,2% 96%,0 94%,0 6%,2% 4%);
+}
+.scene-view img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.scene-card:is([data-action=workshop], [data-action=hill]) img {
+  position: absolute;
+  width: 251%;
+  height: auto;
+  top: -57.5%;
+  left: -18%;
+}
+.scene-card[data-action=hill] img { left: -133%; }
+.scene-plaque {
+  position: absolute;
+  left: 11.8%;
+  width: 77.8%;
+  bottom: 0;
+  height: 24.9%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .34em;
+  background: var(--painting) 15.98% 75.52% / 299.64% 735.16% no-repeat;
+  clip-path: polygon(5.5% 0,94.5% 0,97% 11%,100% 20%,100% 80%,97% 89%,
+    94.5% 100%,5.5% 100%,3% 89%,0 80%,0 20%,3% 11%);
+  isolation: isolate;
+  color: #ffbe43;
+  font-size: 2.35cqw;
+  letter-spacing: .02em;
+  line-height: 1;
+  white-space: nowrap;
+  -webkit-text-stroke: .022em;
+  text-shadow: 0 .05em #8f3e19, .04em .09em #1b0e15;
+}
+/* Overpaint just the old lettering while retaining all four brass studs. */
+.scene-plaque::before {
   content: "";
   position: absolute;
-  top: -2.9cqw;
+  z-index: -1;
+  inset: 11% 7.5%;
+  background:
+    repeating-linear-gradient(178deg, #441e1500 0 .12em, #230b131f .14em .19em),
+    linear-gradient(#3b1b19, #4e2119 31%, #2c1013 88%, #3b1916);
+  mask-image: linear-gradient(90deg, transparent, black 5% 95%, transparent);
+}
+.scene-plaque svg {
+  flex: none;
+  width: 1.04em;
+  height: 1.04em;
+  color: #ffe29f;
+  filter: drop-shadow(0 .08em #210d10);
+}
+.scene-card[data-action=workshop] svg { width: 1.6em; height: 1.6em; }
+.scene-card:hover { filter: brightness(1.06) drop-shadow(0 .35cqw .35cqw #321632aa); }
+.scene-card:focus-visible {
+  z-index: 1;
+  filter: brightness(1.05) drop-shadow(0 0 .14cqw #ffedac) drop-shadow(0 0 .5cqw #ffc05c);
+}
+.scene-card:focus-visible::after {
+  content: "";
+  position: absolute;
+  top: -1.42cqw;
   left: 50%;
-  width: 2.4cqw;
-  height: 1.6cqw;
-  background-color: #ffe390;
+  width: 6%;
+  aspect-ratio: 1.6;
+  background: #ffe390;
   clip-path: polygon(0 0,100% 0,100% 30%,80% 30%,80% 60%,60% 60%,60% 100%,40% 100%,40% 60%,20% 60%,20% 30%,0 30%);
   translate: -50% 0;
 }
-.scene-card:active { background: #ffd88026; }
+@media (prefers-reduced-motion: no-preference) {
+  .scene-card { transition: translate 120ms ease-out; }
+  .scene-card:is(:hover, :focus-visible) { translate: 0 -.22cqw; }
+  .scene-card:active { translate: 0 .12cqw; }
+}
+@media (max-aspect-ratio: 4/5) {
+  .scene-picker { gap: 4dvh; padding-bottom: 5dvh; }
+  .scene-picker h1 { font-size: min(10cqw, 6.5dvh); }
+  .scene-grid {
+    width: min(94cqw, 72dvh);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3dvh 3.4cqw;
+  }
+  .scene-card:first-child { grid-column: span 2; }
+  .scene-card:last-child { grid-column: 2 / span 2; }
+  .scene-plaque { font-size: min(3.8cqw, 2.9dvh); }
+  .scene-card:focus-visible::after { top: -2.4cqw; }
+}
 .scene-back, .hill-credit, .sky-score, .pulse-line {
   color: #ffebc7;
   background: linear-gradient(#452638ef, #251729ef);
@@ -209,68 +358,4 @@
   .hill-actions .wood-button { min-height: max(25px,4.1cqw); }
   .hill-board p { margin-block: .7cqw 1.15cqw; }
   .scene-back { min-height: 26px; }
-}
-@media (max-aspect-ratio: 4/5) and (max-width: 860px) {
-  /* Reuse the title, town and both frames from the same landscape painting. */
-  .stage[data-screen=scenes] { height: 100dvh; aspect-ratio: auto; overflow: hidden; }
-  .scene-picker {
-    --painting: url("/art/scenes.webp");
-    background: linear-gradient(#514a9b, #8966ac 41%, #dd829e 79%, #f6928c);
-    display: grid;
-    justify-items: center;
-    align-content: center;
-    gap: 3dvh;
-  }
-  .scene-art { display: none; }
-  .scene-picker::before, .scene-picker::after {
-    content: "";
-    position: absolute;
-    width: 100%;
-    height: min(18cqw, 10dvh);
-    background: var(--painting) center top / auto 555% no-repeat;
-    mask-image: linear-gradient(transparent,black 16% 78%,transparent);
-  }
-  .scene-picker::before { top: max(0px, 9dvh - 12cqw); }
-  .scene-picker::after {
-    bottom: 0;
-    height: min(31cqw, 11dvh);
-    background-size: auto 485%;
-    background-position: center bottom;
-    mask-image: linear-gradient(transparent,black 29%);
-  }
-  .scene-card, .scene-card[data-action=hill] {
-    position: relative;
-    inset: auto;
-    width: min(88cqw, 47dvh);
-    height: auto;
-    aspect-ratio: 552 / 438;
-    border-radius: 4cqw;
-    filter: drop-shadow(0 .6cqw .6cqw #38123270);
-  }
-  .scene-card::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: var(--painting) 9.65% 46.45% / 231.88% 164.38%;
-    clip-path: polygon(4% 0,96% 0,100% 5%,100% 79%,96% 85%,89.5% 85%,89.5% 95%,
-      85% 100%,16% 100%,11.9% 95%,11.9% 85%,4% 85%,0 79%,0 5%);
-  }
-  .scene-card[data-action=hill]::after { background-position-x: 90.3%; }
-  .scene-card:active::after { filter: brightness(1.15); }
-  .hill-board, #hill[data-phase=result] .hill-board {
-    width: 82%; top: 107%; right: 9%; bottom: auto;
-    border-width: 2px; border-radius: 9px; padding: 3.2cqw;
-  }
-  .hill-board h1 { font-size: 5.4cqw; }
-  .hill-board p { margin: 1.6cqw 0 2.6cqw; font-size: 3.6cqw; }
-  .hill-actions .wood-button { font-size: 3.5cqw; min-height: 8.5cqw; }
-  .hill-sensitivity { font-size: 3.2cqw; margin-bottom: 2.6cqw; }
-  .hill-credit { left: auto; right: 2.1%; top: -10cqw; bottom: auto; }
-  .stage .scene-back { top: -10cqw; }
-  .baton { bottom: auto; top: 106%; font-size: 3.7cqw; }
-  .pulse-line, .hill-board .air-meter, .scene-back, .hill-credit { font-size: 3.3cqw; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .scene-card:is(:hover,:focus-visible)::before { animation: point-card 1.15s ease-in-out infinite alternate; }
-  @keyframes point-card { to { translate: -50% .45cqw; } }
 }

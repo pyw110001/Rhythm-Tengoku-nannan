@@ -1,3 +1,5 @@
+import { burst, note, Sustain, type Gesture } from './gestures.ts';
+
 // Absolute times in the uncut Dandelion Hill recording. The median beat is for
 // the count-in only. Run python scripts/prepare-hill.py --check to verify the map.
 export const HILL_DURATION_MS = 72413.5;
@@ -62,6 +64,20 @@ function makeTurns(): HillTurn[] {
 
 export const HILL_TURNS: readonly HillTurn[] = makeTurns();
 
+// Give the second puff its own measured beat. The long relays leave an extra
+// beat between puffs. Every sustained breath lasts just one beat at most.
+export function hillGestures(advanced: boolean): Gesture[] {
+  return HILL_TURNS.flatMap(({ index, beats, targetMs }) => {
+    if (advanced && [1, 4, 7, 10, 13, 16].includes(index)) {
+      return burst(targetMs, beats[beats.length === 4 ? 3 : 6]);
+    }
+    if (advanced && [2, 5, 8, 11, 14, 17].includes(index)) {
+      return [note(targetMs, beats[beats.length / 2 + 1])];
+    }
+    return [note(targetMs)];
+  });
+}
+
 /** A turn includes its first beat. Clamp the count-in and the tail to the nearest turn. */
 export function hillTurnAt(ms: number): HillTurn {
   let index = 0;
@@ -92,39 +108,71 @@ export function puffTiming(ms: number, turn: HillTurn, result: HillEvent | null)
   return null;
 }
 
-/** Call blow once per onset, never for sustained energy or release. Both methods
- * take absolute song time in milliseconds, with input latency already corrected. */
+/** Onsets score once. A second puff in the same phrase gets its own result,
+ * while event.index stays the absolute flower/animation index. */
 export class HillJudge {
-  readonly results: (HillEvent | null)[] = HILL_TURNS.map(() => null);
+  readonly results: (HillEvent | null)[];
+  readonly notes: readonly Gesture[];
+  readonly sustain = new Sustain<HillEvent>();
+  private readonly firstNote: number;
+  private readonly untilNote: number;
 
-  /** Demonstrations, off-window puffs and repeats never spend a turn. */
+  constructor(first = 0, until = HILL_TURNS.length, advanced = false) {
+    this.notes = hillGestures(advanced);
+    this.results = this.notes.map(() => null);
+    this.firstNote = this.noteIndex(first);
+    this.untilNote = this.noteIndex(until);
+  }
+
+  private noteIndex(turn: number) {
+    const start = HILL_TURNS[turn]?.startMs ?? Infinity;
+    return this.notes.filter(n => n.atMs < start).length;
+  }
+
+  timing(ms: number) {
+    const turn = hillTurnAt(ms);
+    const first = this.noteIndex(turn.index);
+    const firstNote = this.notes[first];
+    const second = this.notes[first + 1];
+    const repeat = firstNote.run > 1 && ms > (firstNote.atMs + second.atMs) / 2;
+    return puffTiming(ms, repeat ? { ...turn, targetMs: second.atMs } : turn, this.results[repeat ? first + 1 : first]);
+  }
+
   blow(ms: number): HillEvent | null {
-    if (!Number.isFinite(ms)) return null;
-    const { index, targetMs } = hillTurnAt(ms);
-    const deltaMs = ms - targetMs;
-    if (this.results[index] || Math.abs(deltaMs) > HILL_GOOD_MS) return null;
+    if (!Number.isFinite(ms) || this.sustain.pending) return null;
+    const i = this.notes.findIndex(n => Math.abs(ms - n.atMs) <= HILL_GOOD_MS);
+    if (i < this.firstNote || i >= this.untilNote || this.results[i]) return null;
+    const deltaMs = ms - this.notes[i].atMs;
     const verdict = Math.abs(deltaMs) <= HILL_PERFECT_MS ? 'perfect' : 'good';
-    const event: HillEvent = { index, verdict, timeMs: ms, deltaMs };
-    this.results[index] = event;
+    const event: HillEvent = { index: hillTurnAt(ms).index, verdict, timeMs: ms, deltaMs };
+    if (!this.sustain.accept(this.notes[i], event, ms)) this.results[i] = event;
     return event;
   }
 
-  /** Resolve all expired turns after a frame stall. Return only the latest fresh miss. */
-  advance(ms: number): HillEvent | null {
+  /** Use the last actual wind sample for the duration, not the detector's
+   * debounced 'active' flag. Allow a short dropout before calling a break. */
+  advance(ms: number, lastWindMs = ms): HillEvent | null {
     if (Number.isNaN(ms)) return null;
     let latest: HillEvent | null = null;
-    for (const { index, targetMs } of HILL_TURNS) {
-      const timeMs = targetMs + HILL_GOOD_MS + HILL_MISS_GRACE_MS;
+    const outcome = this.sustain.settle(Math.min(lastWindMs, ms), ms - lastWindMs >= 135, ms);
+    if (outcome) {
+      const { event, ok, timeMs } = outcome;
+      latest = { ...event, timeMs, verdict: ok ? event.verdict : 'miss' };
+      this.results[this.notes.indexOf(outcome.note)] = latest;
+    }
+    for (let i = this.firstNote; i < this.untilNote; i++) {
+      const n = this.notes[i];
+      const timeMs = n.atMs + HILL_GOOD_MS + HILL_MISS_GRACE_MS;
       if (ms < timeMs) break;
-      if (this.results[index]) continue;
-      latest = { index, verdict: 'miss', timeMs, deltaMs: 0 };
-      this.results[index] = latest;
+      if (this.results[i] || this.sustain.pending?.note === n) continue;
+      latest = { index: hillTurnAt(n.atMs).index, verdict: 'miss', timeMs, deltaMs: 0 };
+      this.results[i] = latest;
     }
     return latest;
   }
 
-  /** Keep completed turns before the replay point, including their exact timing. */
   rewind(turnIndex: number): void {
-    this.results.fill(null, Math.max(0, turnIndex));
+    this.sustain.reset();
+    this.results.fill(null, this.noteIndex(Math.max(0, turnIndex)));
   }
 }

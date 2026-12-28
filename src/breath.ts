@@ -1,9 +1,13 @@
+import { WindSpectrum } from './wind-spectrum.ts';
+
 export interface BreathSample {
   /** Input level, including speech and room noise. */
   level: number;
   /** Continuous wind evidence, including soft puffs before confirmation. */
   wind: number;
   active: boolean;
+  /** Most recent wind energy before the release debounce, in performance time. */
+  lastWindMs?: number;
   /** First rise in performance.now() time, reported once after confirmation. */
   onsetMs: number | null;
   calibrated: boolean;
@@ -160,7 +164,7 @@ export class BreathDetector {
       }
     }
     this.wind = Math.max(this.active ? strength : strength * 0.45, this.wind * Math.exp(-dt / 85));
-    return { level: this.level, wind: this.wind, active: this.active, onsetMs, calibrated, ended: false };
+    return { level: this.level, wind: this.wind, active: this.active, onsetMs, lastWindMs: this.lastWindMs, calibrated, ended: false };
   }
 }
 
@@ -177,6 +181,8 @@ export class BreathInput {
     track: MediaStreamTrack;
     bins: Float32Array<ArrayBuffer>;
     detector: BreathDetector;
+    history?: WindSpectrum;
+    latest?: BreathSample;
   } | null = null;
 
   setSensitivity(value: BreathSensitivity): void {
@@ -225,12 +231,14 @@ export class BreathInput {
           if (!track || track.readyState === 'ended') throw new DOMException('没有可用麦克风。', 'NotFoundError');
           source = context.createMediaStreamSource(input);
           const analyser = context.createAnalyser();
-          analyser.fftSize = context.sampleRate >= 64000 ? 4096 : context.sampleRate < 32000 ? 1024 : 2048;
+          const size = context.sampleRate >= 64000 ? 4096 : context.sampleRate < 32000 ? 1024 : 2048;
+          const history = typeof analyser.getFloatTimeDomainData === 'function' ? new WindSpectrum(size, context.sampleRate) : undefined;
+          analyser.fftSize = history?.historySize ?? size;
           analyser.smoothingTimeConstant = 0;
           source.connect(analyser); // Intentionally no connection to speakers.
           const detector = new BreathDetector();
           detector.setSensitivity(this.sensitivity);
-          this.capture = { track, analyser, bins: new Float32Array(analyser.frequencyBinCount), detector };
+          this.capture = { track, analyser, history, bins: new Float32Array(size / 2), detector };
         }),
         new Promise<never>((_, reject) => {
           cancelled.signal.addEventListener('abort', () => reject(cancelled.signal.reason), { once: true });
@@ -248,7 +256,17 @@ export class BreathInput {
       if (capture) this.close();
       return { level: 0, wind: 0, active: false, onsetMs: null, calibrated: false, ended: true };
     }
-    const { analyser, track, detector, bins } = capture;
+    const { analyser, track, detector, bins, history } = capture;
+    if (history) {
+      let onsetMs: number | null = null;
+      history.read(analyser, track.muted, nowMs, (spectrum, atMs) => {
+        capture.latest = detector.sample(spectrum, analyser.context.sampleRate, atMs);
+        onsetMs ??= capture.latest.onsetMs;
+      });
+      // A short puff may begin and end between paints. Deliver its onset
+      // once, and use the most recent energy for the real-time level meter.
+      return { ...capture.latest!, onsetMs };
+    }
     if (track.muted) bins.fill(-Infinity);
     else analyser.getFloatFrequencyData(bins);
     return detector.sample(bins, analyser.context.sampleRate, nowMs);

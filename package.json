@@ -6,6 +6,7 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "worlds": "node scripts/package-worlds.mjs",
     "art": "node scripts/pack-art.mjs && node scripts/bake-mallow-atlas.mjs art-source/mallow/idle.png art-source/mallow/low.png art-source/mallow/poised.png art-source/mallow/contact.png art-source/mallow/expressions.png",
     "test": "node --test tests/*.test.ts",
     "build": "tsc -p tsconfig.json && vite build --base=./",

@@ -6,6 +6,7 @@ import {
   replyStrokeKinds, replyStrokeSteps, replyStrokeTile, strikeFrame,
 } from '../src/motion.ts';
 import { bakeExpression, readExpressionSheet } from './mallow-expressions.mjs';
+import { greetingColumns, greetingFrames } from '../src/town-motion.ts';
 import { createPoseBaker } from './mallow-poses.mjs';
 
 const { width, height, columns, frameCount, baseFrameCount, lift, raise, press, returnFrames, poised, contact } = mallowAtlas;
@@ -349,20 +350,25 @@ for (const [index, { rgba }] of frames.entries()) {
     }
   }
 }
-const atlasWidth = width * columns;
-const atlasHeight = height * Math.ceil(frameCount / columns);
-const atlas = Buffer.alloc(atlasWidth * atlasHeight * 4);
-frames.forEach(({ rgba }, index) => {
-  const x = (index % columns) * width;
-  const y = Math.floor(index / columns) * height;
-  for (let row = 0; row < height; row += 1) {
-    rgba.copy(atlas, ((y + row) * atlasWidth + x) * 4, row * width * 4, (row + 1) * width * 4);
-  }
-});
+function writeAtlas(file, tiles, columns) {
+  const atlasWidth = width * columns;
+  const atlasHeight = height * Math.ceil(tiles.length / columns);
+  const atlas = Buffer.alloc(atlasWidth * atlasHeight * 4);
+  tiles.forEach(({ rgba }, index) => {
+    const x = (index % columns) * width;
+    const y = Math.floor(index / columns) * height;
+    for (let row = 0; row < height; row += 1) {
+      rgba.copy(atlas, ((y + row) * atlasWidth + x) * 4, row * width * 4, (row + 1) * width * 4);
+    }
+  });
 
-const destination = fileURLToPath(new URL('../public/art/mallow-atlas.webp', import.meta.url));
-execFileSync('ffmpeg', [
-  '-v', 'error', '-y', '-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', `${atlasWidth}x${atlasHeight}`,
-  '-i', 'pipe:0', '-frames:v', '1', '-c:v', 'libwebp', '-lossless', '1', '-compression_level', '6', destination,
-], { input: atlas });
+  const destination = fileURLToPath(new URL('../public/art/' + file + '.webp', import.meta.url));
+  execFileSync('ffmpeg', [
+    '-v', 'error', '-y', '-f', 'rawvideo', '-pixel_format', 'rgba', '-video_size', `${atlasWidth}x${atlasHeight}`,
+    '-i', 'pipe:0', '-frames:v', '1', '-c:v', 'libwebp', '-lossless', '1', '-compression_level', '6', destination,
+  ], { input: atlas });
+}
+
+writeAtlas('mallow-atlas', frames, columns);
+writeAtlas('greeting', greetingFrames.map(index => frames[index]), greetingColumns);
 console.log(`Baked ${frameCount} complete Mallow frames at ${width}×${height}.`);

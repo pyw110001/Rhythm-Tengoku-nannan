@@ -119,7 +119,7 @@ export function expressionTile(mood: Mood, body: number, level: number): number 
   return expressionStart + (row * moods.length + moods.indexOf(mood)) * expressionLevels + level - 1;
 }
 
-const reactions = {
+export const reactions = {
   hit:   { mood: 'smile',   duration: 560 },
   extra: { mood: 'puzzled', duration: 640 },
   miss:  { mood: 'missed',  duration: 720 },

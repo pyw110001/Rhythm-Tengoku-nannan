@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { WorkshopAudio } from '../src/audio.ts';
+import { sportTracks } from '../src/sports-tracks.ts';
 import { HILL_BEAT_MS, HILL_DURATION_MS, HILL_TURNS } from '../src/hill-rhythm.ts';
 import {
   BEAT_MS, CALIBRATION_DURATION_MS, CHALLENGE, COUNT_IN_BEATS, EASY_CHALLENGE, PRACTICE, PRACTICE_FILL, PRACTICE_STOP,
 } from '../src/rhythm.ts';
 
-async function setup(scene: 'workshop' | 'hill', rate = 48000) {
+async function setup(scene: 'workshop' | 'hill' | 'aerobics' | 'ski', rate = 48000) {
   const music = { duration: (scene === 'hill' ? HILL_DURATION_MS : CHALLENGE.durationMs) / 1000 } as AudioBuffer;
   const starts: { buffer: AudioBuffer; when: number; offset: number; duration: number }[] = [];
   const gainEvents: [number, number][] = [];
@@ -27,7 +28,11 @@ async function setup(scene: 'workshop' | 'hill', rate = 48000) {
       return { duration: frames / rate, getChannelData: () => samples };
     }
     getOutputTimestamp() { return { contextTime: currentTime, performanceTime: timestamp }; }
-    createGain() { return { connect, disconnect, gain: { value: 0, setValueAtTime: ramp, linearRampToValueAtTime: ramp } }; }
+    createGain() {
+      return { connect, disconnect, gain: {
+        value: 0, cancelScheduledValues() {}, setValueAtTime: ramp, linearRampToValueAtTime: ramp,
+      } };
+    }
     createBufferSource() {
       return {
         buffer: null as AudioBuffer | null, connect, disconnect,
@@ -68,6 +73,29 @@ async function play(clip: { sourceStartMs: number; durationMs: number }, from = 
   return { start, gainEvents, audio, starts };
 }
 
+test('an unsupported device gets an actionable audio error before playback begins', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'AudioContext');
+  Object.defineProperty(globalThis, 'AudioContext', { configurable: true, value: undefined });
+  try {
+    await assert.rejects(new WorkshopAudio().unlock(), { name: 'NotSupportedError', message: /Web Audio/ });
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'AudioContext', original);
+    else Reflect.deleteProperty(globalThis, 'AudioContext');
+  }
+});
+
+test('pause fades once on an audio engine without cancelAndHoldAtTime', async () => {
+  const { audio, music, currentTime, gainEvents } = await setup('workshop');
+  audio.play(music, CHALLENGE);
+  audio.stop();
+  audio.stop();
+  assert.equal(gainEvents.length, 2);
+  assert.equal(gainEvents[0][1], currentTime);
+  assert.ok(gainEvents[0][0] > 0);
+  assert.deepEqual(gainEvents[1], [0, currentTime + 0.012]);
+  assert.equal(audio.position(), 0);
+});
+
 test('each manual press immediately plays one short switch sound without changing music volume', async () => {
   const { audio, starts, gainEvents } = await play(CHALLENGE);
   audio.playTap();
@@ -89,6 +117,39 @@ test('each difficulty has one uninterrupted recording and a silent count-in', as
   for (const chart of [EASY_CHALLENGE, CHALLENGE]) {
     const { gainEvents } = await play(chart);
     assert.deepEqual(gainEvents, []);
+  }
+});
+
+test('the first motion downbeat and resumed bar both land exactly four game pulses after count-in', async () => {
+  for (const name of ['aerobics', 'ski'] as const) {
+    const track = sportTracks[name];
+    for (const from of [0, track.beats[4]]) {
+      const { audio, starts, currentTime, timestamp } = await setup(name);
+      audio.play({ duration: track.durationMs / 1000 } as AudioBuffer, { sourceStartMs: 0, durationMs: track.durationMs }, from);
+      const downbeat = from || track.beats[0];
+      assert.ok(Math.abs(audio.position(timestamp + 50 + 4 * track.beatMs) - downbeat) < .01);
+      assert.equal(starts.length, 1);
+      assert.ok(starts[0].when > currentTime);
+    }
+  }
+});
+
+test('sport taps use a separate cached, click-free effect only on input for each scene', async () => {
+  for (const sport of ['aerobics', 'ski', 'surf'] as const) {
+    const { audio, starts, music } = await setup(sport === 'surf' ? 'hill' : sport);
+    audio.playSportTap(sport);
+    assert.equal(starts.length, 0);
+    audio.play(music, { sourceStartMs: 0, durationMs: music.duration * 1000 });
+    assert.equal(starts.length, 1);
+    audio.playSportTap(sport);
+    audio.playSportTap(sport);
+    assert.equal(starts.length, 3);
+    assert.equal(starts[1].buffer, starts[2].buffer);
+    assert.equal(starts[1].when, 0);
+    const data = starts[1].buffer.getChannelData(0);
+    assert.ok(data.some(sample => Math.abs(sample) > .15));
+    assert.ok(data.every(sample => Math.abs(sample) < 1));
+    assert.ok(data[0] === 0 && data.at(-1) === 0);
   }
 });
 
@@ -155,4 +216,30 @@ test('leaving the hill fades an active preview and cancels a pending one', async
   await active;
   assert.deepEqual(gainEvents, [[0, currentTime + 0.012]]);
   assert.equal(disconnected(), 2);
+});
+
+test('water drops and scored breaths have distinct envelopes with no automatic playback or clipping', async () => {
+  for (const rate of [32000, 44100, 48000, 96000]) {
+    const { audio, music, starts } = await setup('hill', rate);
+    audio.play(music, { sourceStartMs: 0, durationMs: HILL_DURATION_MS });
+    assert.equal(starts.length, 1);
+    audio.playPuff(false);
+    audio.playPuff(true);
+    audio.playPuff(true);
+    audio.playSportTap('surf');
+    const [, trial, breath, repeat, water] = starts;
+    assert.equal(breath.buffer, repeat.buffer);
+    assert.notEqual(trial.buffer, breath.buffer);
+    assert.ok(breath.duration > .23 && breath.duration < .28);
+    assert.ok(water.duration > .28 && water.duration < .38);
+    const peak = (b: AudioBuffer) => Math.max(...b.getChannelData(0).map(Math.abs));
+    assert.ok(peak(breath.buffer) > peak(trial.buffer) * 1.5);
+    for (const effect of [breath, water]) {
+      const x = effect.buffer.getChannelData(0);
+      assert.ok(x[0] === 0 && x.at(-1) === 0);
+      assert.ok(x.every(v => Math.abs(v) < .95));
+      assert.ok(x.slice(0, Math.floor(.015 * rate)).some(v => Math.abs(v) > .03));
+      assert.ok(x.slice(Math.floor(.13 * rate)).some(v => Math.abs(v) > .02));
+    }
+  }
 });

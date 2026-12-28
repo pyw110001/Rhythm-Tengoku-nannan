@@ -1,0 +1,131 @@
+/* The teaching bar only appears during drills. Keep the playfield tappable. */
+.practice-progress, .training-guide {
+  position: absolute;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .58em;
+  color: #ffebc9;
+  background: linear-gradient(#402438f5, #24182bf2);
+  border: max(1px,.13cqw) solid #cf9263;
+  box-shadow: inset 0 0 0 .15em #462738, 0 .18em #2615258c;
+  font: 700 max(11px,1.24cqw)/1.22 "Microsoft YaHei UI",system-ui,sans-serif;
+  text-shadow: 0 .1em #341222;
+  white-space: nowrap;
+  padding: .48em .88em;
+}
+.practice-progress {
+  top: 2.8%;
+  left: 50%;
+  translate: -50% 0;
+  color: #ffe2a0;
+  border-radius: .26em;
+}
+.training-guide {
+  bottom: 2%;
+  right: 2.1%;
+  border-radius: .5em;
+}
+.training-steps { display: flex; gap: .23em; }
+.training-steps i {
+  width: 1.4em;
+  color: #b0d4f8;
+  text-align: center;
+  border: .1em solid currentColor;
+  background: #281427;
+  font: 700 1.15em/1.2 var(--pixel);
+}
+.training-steps [data-beat=past] { color: #6995c3; }
+.training-steps [data-beat=played] { color: #253258; background: #a4f5ff; border-color: #befbff; text-shadow: none; }
+.training-steps [data-beat=open] { color: #ffcb6e; }
+.training-steps [data-beat=now] { color: #42241b; background: #ffdc79; border-color: #fff3bd; box-shadow: 0 0 .4em #ffd371; text-shadow: none; }
+.training-steps [data-beat=hit], .hill-beats i.caught { color: #15332c; background: #7af6cc; border-color: #b8ffe5; text-shadow: none; }
+.training-steps [data-beat=miss], .hill-beats i.missed { color: #ffc4a3; background: #9b3841; border-color: #ff9b89; }
+.mic-note {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .4em;
+  color: #ffd090;
+  font-size: max(10px,1.17cqw);
+  margin: -.2em 0 1.1em;
+}
+.hill-credit button {
+  background: transparent;
+  font: inherit;
+  border: none;
+  border-right: 1px solid #bc8260;
+  color: #ffdc81;
+  padding: .25em .7em .25em 0;
+  margin-right: .45em;
+}
+.hill-credit button:is(:hover,:focus-visible) { color: white; }
+.drill-list {
+  text-align: left;
+  font: 650 max(11px,1.16cqw)/1.25 "Microsoft YaHei UI",system-ui,sans-serif;
+  padding-bottom: 1.08em;
+}
+.drill-list .timing-chart {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  align-items: center;
+  column-gap: .85em;
+  margin-bottom: .72em;
+  border-left: 0;
+  padding: 0;
+  font-size: .93em;
+}
+.drill-list .timing-chart figcaption { grid-row: span 2; }
+.drill-list .timing-bars { height: 1.85em; margin: 0 0 .19em; }
+.drill-list .timing-axis { font-size: .91em; }
+.drill-heading { display: flex; justify-content: space-between; margin-bottom: .48em; }
+.drill-heading span { color: #edbf93; font-size: .93em; }
+.drill-parts { display: grid; gap: .42em; grid-template-columns: repeat(3, 1fr); }
+.drill-parts:has(:nth-child(4):last-child) { grid-template-columns: repeat(2, 1fr); }
+.drill-part {
+  min-width: 0;
+  color: #ffebbd;
+  background: linear-gradient(#623426, #40201a);
+  text-shadow: 0 .1em #321514;
+  border: max(1px,.1cqw) solid #b77543;
+  box-shadow: 0 .14em #250f16;
+  font: inherit;
+  padding: .44em .1em;
+  line-height: 1.3;
+  border-radius: .3em;
+}
+.drill-part span, .drill-part small { display: block; }
+.drill-part small { color: #e7b68f; font-size: .9em; }
+.drill-part[data-state=played] small { color: #ffda68; }
+.drill-part[data-state=full] small { color: #8ef3cf; }
+.drill-part:is(:hover,:focus-visible) { background: #774331; border-color: #ffe57e; }
+.drill-part:active { translate: 0 .1em; }
+:is(#sports,#hill)[data-phase=result] .hill-actions .wood-button { min-width: max-content; }
+:is(#sports,#hill)[data-phase=result] .hill-actions [data-part] { flex: 1.32; }
+#hill[data-phase=result] .hill-board p { text-wrap: balance; }
+@media (orientation: landscape) {
+  :is(#sports,#hill)[data-phase=result][data-mode=practice] .hill-board {
+    width: 36%;
+    top: 50%;
+    bottom: auto;
+    right: 2.5%;
+    translate: 0 -50%;
+  }
+}
+@container (max-width: 760px) {
+  :is(#sports,#hill)[data-phase=result] .hill-board { width: 44%; }
+  :is(#sports,#hill)[data-phase=result][data-mode=practice] .hill-board { width: 43%; right: 1.1%; padding: 1.3cqw; }
+  .drill-list { font-size: max(9px,1.5cqw); padding-bottom: .72em; }
+  .drill-parts { gap: .38em; }
+  .drill-part { padding: .22em .08em; }
+  .training-guide { padding: .32em .52em; }
+}
+@container (max-width: 500px) {
+  .drill-list { font-size: 9px; }
+  .drill-part small { display: none; }
+  :is(#sports,#hill)[data-phase=result] .hill-actions .wood-button { font-size: 2.25cqw; }
+  .practice-progress { font-size: 2.45cqw; }
+  .training-guide { font-size: 2.25cqw; }
+}
+

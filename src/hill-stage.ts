@@ -1,7 +1,12 @@
+import type { SceneSignals } from './scene-signals.ts';
+import { pinwheel } from './pinwheel.ts';
 import { ease } from './motion.ts';
+import { hillDrawings, hillMove } from './hill-moves.ts';
 import { SEED_INTERVAL_MS, STAR_ARRIVAL_MS, seedDuration, type FlowerCue, type HillReaction } from './hill-motion.ts';
 
 export interface HillFrame {
+  signals?: SceneSignals;
+  turnIndex: number;
   time: number;       // local animation time
   dusk: number;       // normalized song position
   demo: number;       // ms since Mallow's example
@@ -9,7 +14,8 @@ export interface HillFrame {
   trial: boolean;
   breath: number;     // live strength
   puff: number;       // ms since onset
-  held: number;       // duration of this puff, never used for scoring
+  held: number;       // Visual trail length, independent of the wind judge
+  sustaining?: boolean;
   reaction: HillReaction;
   stars: number;
   beat: number;       // phase in the current recorded beat
@@ -24,6 +30,8 @@ const skyCat = [
   [431, 72], [437, 35], [468, 53], [493, 51], [517, 53], [545, 33],
   [553, 72], [560, 93], [542, 115], [516, 124], [492, 129], [464, 124],
   [436, 114], [421, 92], [463, 86], [521, 86], [492, 99], [485, 105], [499, 105],
+  // Six extra stars finish the whiskers on an advanced run.
+  [415, 84], [569, 84], [409, 97], [575, 97], [414, 111], [570, 111],
 ];
 const windows = [[472,266],[481,266],[508,271],[517,271],[545,254],[555,254],[583,258],[594,260],[605,259],[576,233]];
 const asset = (name: string) => {
@@ -182,6 +190,7 @@ export class HillStage {
   private ctx: Ink;
   private sky!: HTMLImageElement;
   private cat!: HTMLImageElement;
+  private moves!: HTMLImageElement;
   private night: CanvasGradient;
   private loading?: Promise<void>;
 
@@ -197,8 +206,8 @@ export class HillStage {
   }
 
   load() {
-    return this.loading ??= Promise.all([asset('hill-sunset'), asset('hill-mallow')])
-      .then(([sky, cat]) => { this.sky = sky; this.cat = cat; })
+    return this.loading ??= Promise.all([asset('hill-sunset'), asset('hill-mallow'), asset('hill-moves')])
+      .then(([sky, cat, moves]) => { this.sky = sky; this.cat = cat; this.moves = moves; })
       .catch(error => { this.loading = undefined; throw error; });
   }
 
@@ -241,7 +250,7 @@ export class HillStage {
   private constellation(f: HillFrame, t: number) {
     const c = this.ctx;
     const flight = f.reaction.flight;
-    const count = f.stars - Number(flight < STAR_ARRIVAL_MS && !f.reduced);
+    const count = Math.min(skyCat.length, f.stars) - Number(flight < STAR_ARRIVAL_MS && !f.reduced);
     if (count <= 0) return;
     const join = (a: number, b: number) => line(c, skyCat[a][0], skyCat[a][1], skyCat[b][0], skyCat[b][1], 1.35, '#ffe4a7ca');
     c.setLineDash([2.5, 2.75]);
@@ -249,6 +258,10 @@ export class HillStage {
     if (count >= 14) join(13, 0);
     if (count >= 18) join(16, 17);
     if (count >= 19) join(16, 18);
+    for (let i = 19; i < count; i++) {
+      const x = i % 2 ? 451 : 533;
+      line(c, x, 96 + Math.floor((i - 19) / 2) * 4, skyCat[i][0], skyCat[i][1], 1.3, '#ffedaf');
+    }
     c.setLineDash([]);
     for (let i = 0; i < count; i++) {
       const [x, y] = skyCat[i];
@@ -264,10 +277,11 @@ export class HillStage {
     // Keep the demonstration and the live gust clear of the trial controls.
     c.save();
     if (f.trial) c.translate(-44, 0);
+    const prop = f.signals?.prop;
     const { reach: presenting, flash, gather } = f.cue;
     const { face, age, exhale, lean, dip, flight, shed, recover } = f.reaction;
     const demo = f.demo >= 0 && f.demo < 670;
-    const blowing = demo || (f.puff >= 0 && f.puff < 590 && !face);
+    const blowing = demo || !!f.sustaining || (f.puff >= 0 && f.puff < 590 && !face);
     const happy = face === 'happy';
     const missed = face === 'miss';
     const pose = missed ? 3 : happy ? 2 : blowing ? 1 : 0;
@@ -275,8 +289,14 @@ export class HillStage {
     const pulse = f.reduced ? 0 : (1 - ease(f.beat / .56)) * (1 - ease((gather - .1) / .4) * presenting);
     const nod = f.reduced ? 0 : Math.round(sway + 6 * pulse - 7 * presenting + 4 * dip - 3 * lean);
     const kick = f.reduced ? 0 : Math.round((demo ? 3 : 0) + presenting * 12 + lean * 4);
-    // Every cropped pose has the same foot and grip registration.
-    const handX = 296 + kick, handY = 227 + nod;
+    const drawing = prop?.state === 'hold' && !f.reduced ? 'blow'
+      : prop?.state === 'success' ? 'laugh'
+      : !f.reduced && prop && (prop.state === 'drop' || prop.state === 'miss') && prop.age > 340 ? 'sneeze'
+      : hillMove(f.turnIndex, f.demo, blowing, gather > 0, f.reaction, f.reduced, t);
+    const cell = drawing === 'original' ? null : hillDrawings[drawing];
+    const scale = .64;
+    const handX = 296 + kick;
+    const handY = cell ? 295 + nod - (cell[3] - cell[5]) * scale : 227 + nod;
     const demoBreeze = f.demo < 0 ? 0 : Math.sin(Math.PI * clamp(f.demo / 680));
     const push = Math.max(f.breath, lean, 1 - ease(f.puff / 950));
     const bend = f.reduced ? 0 : 16 * demoBreeze + 33 * push;
@@ -297,24 +317,35 @@ export class HillStage {
       c.quadraticCurveTo(handX + 20, handY - 42, x, y);
       c.stroke();
     }
-    c.drawImage(this.cat, (pose % 2) * 724 + 112, pose >= 2 ? 556 : 19, 482, 477,
-      86 + kick, 68 + nod, 236, 232 - nod);
+    if (prop) pinwheel(c, prop, t, f.reduced);
+    if (cell) {
+      const [left, top, right, ground, gripX] = cell;
+      const w = right - left, h = ground + 6 - top;
+      c.drawImage(this.moves, left, top, w, h, handX - (gripX - left) * scale,
+        295 + nod - (ground - top) * scale, w * scale, h * scale);
+    } else {
+      c.drawImage(this.cat, (pose % 2) * 724 + 112, pose >= 2 ? 556 : 19, 482, 477,
+        86 + kick, 68 + nod, 236, 232 - nod);
+    }
     // Close the eyes straight away, then relax the puffed mouth into a smile.
     // Use the mouth from the blowing tile, registered below the smiling nose.
-    if (f.reaction.puffing && !f.reduced) {
+    if (!cell && f.reaction.puffing && !f.reduced) {
       c.drawImage(this.cat, 1096, 247, 73, 34,
         211 + kick, 68 + nod + Math.round(227 * (232 - nod) / 477), 36, 17);
     }
     const demoShed = .4 * ease(f.demo / 310) * (1 - ease((f.demo - 470) / 350));
-    drawFlower(c, x, y, r, Math.max(shed, demoShed), presenting);
+    const stream = prop?.state === 'hold' ? .45 * prop.progress
+      : prop?.state === 'success' ? .45 * (1 - ease(prop.age / 390)) : 0;
+    drawFlower(c, x, y, r, Math.max(shed, demoShed, stream), presenting);
     flowerLight(c, x, y, r, f.cue, f.reduced);
-    if (!f.reduced && (blowing || exhale > 0)) {
+    if (!f.reduced && prop?.state !== 'success' && (blowing || exhale > 0)) {
       c.globalAlpha = blowing ? 1 : exhale;
       for (let i = -1; i <= 1; i++) {
         c.strokeStyle = '#fff2c6d9';
         c.lineWidth = 1.8;
         c.beginPath();
-        c.moveTo(240 + kick + (blowing ? 0 : 25 * (1 - exhale)), 187 + nod + i * 3);
+        const lips = drawing === 'blow';
+        c.moveTo((lips ? 258 : 240) + kick + (blowing ? 0 : 25 * (1 - exhale)), (lips ? 206 : 187) + nod + i * 3);
         c.quadraticCurveTo(276, 192 + i * 5, x - r - 9, y + 8 + i * 8);
         c.stroke();
       }
@@ -323,6 +354,24 @@ export class HillStage {
     if (!f.reduced) {
       if (Number.isFinite(flight)) this.seeds(flight, f.stars, f.held, f.trial);
       if (f.demo >= 0 && f.demo < 1650) this.seeds(f.demo);
+    }
+    if (prop?.state === 'hold' && !f.reduced) {
+      for (let i = 0; i < 9; i++) {
+        const u = prop.progress * 1.95 - i * .19;
+        if (u < 0 || u > 1) continue;
+        seed(c, x + r * .63 + (541 - x - r * .63) * u, y + (176 - y) * u
+          - (30 + 17 * Math.sin(i * 9)) * Math.sin(Math.PI * u), u * 1.7, .85 - .5 * u);
+      }
+    }
+    // Paired seed heads foreshadow two distinct short puffs.
+    const pair = f.signals?.taps.find(note => note.run === 2);
+    if (pair) {
+      for (const sign of [-1, 1]) {
+        const spread = f.reduced ? 18 : 18 + 42 * (1 - pair.approach);
+        const sx = x + sign * spread, sy = y - r - 14 - (f.reduced ? 0 : 24 * (1 - pair.approach));
+        glow(c, sx, sy, 21, '#ffad36c0');
+        seed(c, sx, sy, sign * .43, 1.13);
+      }
     }
     playerWind(c, x, y, r, f);
     if (missed) {

@@ -1,0 +1,900 @@
+.touch-rule, .sport-keys .touch-rule { display: none; }
+@media (pointer: coarse), (orientation: portrait) {
+  .key-rule, .sport-keys .key-rule { display: none; }
+  .touch-rule, .sport-keys .touch-rule { display: inline; }
+}
+
+.level-intro { display: contents; }
+.game:has(.stage[data-view=playing]:not([data-screen=hill])),
+.stage[data-view=playing]:not([data-screen=hill]) {
+  touch-action: none;
+  cursor: pointer;
+}
+.stage[data-pressing=true] .space { translate: -50% .45cqw; }
+.stage[data-pressing=true] .space::before { filter: brightness(1.18); }
+
+/* The framed viewport remains 16:9 in both orientations. The button, signs
+   and feedback live outside the render target and never change song time. */
+@media (orientation: portrait) {
+  .stage[data-screen=scenes] .overlay { width: 100vw; }
+  .scene-art { display: none; }
+  .scene-picker {
+    --album-room: calc(100dvh - var(--safe-t) - var(--safe-b));
+    --album: min(96cqw, var(--album-room) * .58);
+    background: #252683 url("/art/valley.webp") center / 100% 100% no-repeat;
+    padding: var(--safe-t) 0 max(var(--safe-b), min(12dvh, (var(--album-room) - var(--album) * 1.3) * .34));
+    gap: min(5cqw, 2.7dvh);
+  }
+  .scene-picker .to-town { width: clamp(48px,13.2cqw,72px); top: calc(var(--safe-t) + 1.65dvh); left: 3.1cqw; }
+  .scene-picker h1 { font-size: min(9cqw, 5.1dvh); font-weight: 700; }
+  .scene-grid {
+    width: var(--album);
+    grid-template-columns: repeat(4,minmax(0,1fr));
+    gap: min(3.7cqw,2.15dvh) 2.3cqw;
+  }
+  .scene-card { aspect-ratio: 1.12; }
+  .scene-card:first-child { grid-column: span 2; }
+  /* Use the inner paintings of the source diptych, without its old labels. */
+  .scene-card:is([data-action=workshop],[data-action=hill]) img {
+    height: 232%;
+    width: auto;
+    top: -49.5%;
+    left: 50%;
+    translate: -27% 0;
+  }
+  .scene-card[data-action=hill] img { translate: -73% 0; }
+  .scene-card:last-child {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: 69%;
+    aspect-ratio: 1.55;
+  }
+  .scene-plaque { width: 91%; left: 4.5%; font-size: calc(.046 * var(--album)); }
+  .scene-card:last-child .scene-plaque { width: 76%; left: 12%; font-size: calc(.052 * var(--album)); }
+  .scene-card:last-child .scene-frame { bottom: 15%; }
+  .scene-card:focus-visible::after { top: -1.8cqw; }
+
+  .stage:not([data-screen=home],[data-screen=scenes]) {
+    --room: calc(100dvh - var(--safe-t) - var(--safe-b));
+    --unit: min(1vw, var(--room) * .00535);
+    --btn: clamp(45px, var(--unit) * 14.5, 74px);
+    --inset: max(var(--safe-l),var(--safe-r),1.8vw);
+    --board: min(calc(100vw - var(--inset) * 2), var(--room) * .68, 675px);
+    --port: min(var(--board), var(--room) * .68);
+    --trim: clamp(6px, var(--port) * .022, 13px);
+    --picture: calc(var(--port) - var(--trim) * 2);
+    --y: calc(var(--safe-t) + max(89px, var(--room) * .159));
+    --below: calc(var(--y) + var(--trim) * 2 + var(--picture) * .5625 + var(--room) * .014);
+    --remaining: calc(100dvh - var(--safe-b) - var(--below));
+    --text: clamp(14px, var(--unit) * 4.4, 24px);
+    --small: clamp(12px, var(--unit) * 3.55, 19px);
+    width: 100vw;
+    height: 100dvh;
+    aspect-ratio: auto;
+    overflow: hidden;
+    background: #272678 url("/art/valley.webp") center / 100% 100% no-repeat;
+  }
+  .stage[data-view=playing]:not([data-screen=home]) {
+    --y: calc(var(--safe-t) + max(105px, var(--room) * .181));
+  }
+  .stage[data-view=result]:not([data-screen=home]) {
+    --y: calc(var(--safe-t) + max(55px, var(--room) * .068));
+    --unit: min(1vw, var(--room) * .00486);
+    --port: min(var(--board), var(--room) * .47);
+    --btn: clamp(43px, var(--unit) * 12, 67px);
+  }
+  #sports { background: transparent; }
+  .stage:not([data-screen=home],[data-screen=scenes]) .play-frame {
+    display: block;
+    position: absolute;
+    pointer-events: none;
+    left: 50%;
+    top: var(--y);
+    translate: -50% 0;
+    width: var(--port);
+    height: calc(var(--picture) * .5625 + var(--trim) * 2);
+    border-image: var(--wood) 79 fill / calc(3.55 * var(--trim));
+    filter: drop-shadow(0 4px 1px #281535aa);
+  }
+  .stage #workshop, .stage #hill canvas, .stage #sports canvas {
+    position: absolute;
+    inset: calc(var(--y) + var(--trim)) auto auto 50%;
+    translate: -50% 0;
+    width: var(--picture);
+    height: calc(var(--picture) * .5625);
+    clip-path: polygon(5.6% 0,94.4% 0,96% 5%,100% 9%,100% 91%,96% 95%,94.4% 100%,5.6% 100%,4% 95%,0 91%,0 9%,4% 5%);
+  }
+  .stage[data-view=title] .pocket-header,
+  .stage:not([data-view=playing],[data-view=result],[data-screen=home],[data-screen=scenes]) .pocket-header {
+    display: flex;
+    align-items: center;
+    gap: .48em;
+    position: absolute;
+    left: 50%;
+    top: calc(var(--y) - max(22px, var(--room) * .042));
+    translate: -50% -50%;
+    font: 700 clamp(22px, var(--unit) * 8.4, 44px)/1.18 var(--songti);
+    color: #fff2c0;
+    text-shadow: .04em .08em #783748,.08em .12em #231548;
+    letter-spacing: .04em;
+    white-space: nowrap;
+  }
+  .pocket-header::before, .pocket-header::after {
+    content: "";
+    width: .75em;
+    aspect-ratio: 1;
+    background: var(--spark) center / contain no-repeat;
+  }
+
+  /* Layout menus in normal flow. Very short split views can scroll the
+     controls without moving the canvas or dropping the last menu action. */
+  .stage:not([data-screen=home],[data-screen=scenes],[data-view=playing]) :is(.overlay,.hill-ui,.sport-ui) {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: center;
+    gap: calc(2 * var(--unit));
+    padding: var(--below) 0 calc(var(--safe-b) + 12px);
+    overflow: auto;
+    scrollbar-width: none;
+    pointer-events: auto;
+    overscroll-behavior: contain;
+  }
+  .stage .scene-back {
+    top: calc(var(--safe-t) + 1.1dvh);
+    left: calc(var(--inset) + 1vw);
+    min-height: 44px;
+    font-size: clamp(14px, var(--unit) * 4.25, 21px);
+    padding: .65em 1.1em .76em;
+    background: var(--oak) center / 100% 100% no-repeat;
+    border: none;
+    box-shadow: none;
+    z-index: 1;
+  }
+  .stage .scene-back::before { content: '◀'; font-size: .85em; }
+  .stage .scene-back:active { translate: 0 2px; }
+  .stage :is(.level-intro, .hill-board, .panel, .beat-report, .practice-menu, .score-menu),
+  .stage :is(#sports, #hill)[data-phase=result] .hill-board,
+  .stage :is(#sports, #hill)[data-phase=result][data-mode=practice] .hill-board {
+    position: relative;
+    inset: auto;
+    display: flex;
+    flex-flow: column nowrap;
+    align-items: stretch;
+    justify-content: center;
+    gap: calc(var(--unit) * 2.4);
+    flex: 0 0 auto;
+    width: var(--board);
+    height: auto;
+    margin: 0;
+    padding: calc(var(--unit) * 6) 6%;
+    color: #ffe6b3;
+    background: var(--wood) center / 100% 100% no-repeat;
+    box-shadow: none;
+    border: 0;
+    border-radius: 0;
+    font-size: var(--text);
+    font-weight: 700;
+    transform: none;
+    text-align: center;
+    text-shadow: 0 2px #1e0a18;
+    filter: drop-shadow(0 4px 2px #27133380);
+    pointer-events: auto;
+  }
+  .stage .plaque-art { display: none; }
+  .stage .level-intro { padding: min(3.6dvh,7cqw) 7% min(3dvh,6cqw); gap: calc(var(--unit) * 2); }
+  .stage .level-intro :is(.hill-board, .title-menu) {
+    position: static;
+    display: flex;
+    flex-flow: column;
+    align-items: stretch;
+    gap: calc(var(--unit) * 3.1);
+    height: auto;
+    width: auto;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+    filter: none;
+    border: none;
+    font-size: inherit;
+  }
+  .stage .level-intro h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .stage .level-intro p, .stage .hill-board p, .stage .panel p {
+    position: static;
+    margin: 0;
+    font-size: var(--text);
+    line-height: 1.38;
+    text-wrap: balance;
+    color: #ffedc6;
+    white-space: normal;
+  }
+  .stage .panel p { text-wrap: pretty; }
+  .stage .opening-rule::before, .stage .opening-rule::after { display: none; }
+  .stage .sport-keys, .stage .mic-note {
+    margin: 0;
+    display: flex;
+    font-size: var(--small);
+    gap: .7em;
+  }
+  .stage .sport-keys .touch-rule { display: none; }
+  .stage .sport-keys span { gap: .65em; }
+  .stage .sport-keys b {
+    width: 1.9em;
+    font-size: calc(1.32 * var(--text));
+    line-height: 1.55;
+    color: #dfd9ff;
+    background: #312137;
+    border: 2px solid #96717b;
+    box-shadow: inset 0 1px #e6c4c5,0 3px #180d17;
+    border-radius: 5px;
+  }
+  .stage .sport-keys b.accent { color: #ffe296; border-color: #fa9a36; background: #492820; box-shadow: inset 0 1px #fff7b7,0 0 .3em #ff931d99; }
+  .stage :is(.hill-actions, .title-actions, .actions, .score-actions) {
+    position: static;
+    width: 100%;
+    max-width: none;
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    align-items: stretch;
+    gap: calc(var(--unit) * 1.55);
+    margin: 0;
+  }
+  .stage :is(.hill-actions, .title-actions, .actions, .score-actions) button:only-child,
+  .stage :is(.hill-actions, .title-actions, .actions, .score-actions) button:first-child:nth-last-child(3) {
+    grid-column: 1 / -1;
+  }
+  .stage .level-intro .hill-actions { display: flex; flex-direction: column; }
+  .stage .level-intro .hill-actions button { flex: none; }
+  .stage .level-intro .title-actions { grid-template-columns: 1fr; }
+  .stage .level-intro .title-actions .gold { grid-column: auto; }
+  .stage :is(.wood-button, .menu-button),
+  .stage :is(#sports,#hill)[data-phase=result] .hill-actions .wood-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: var(--btn);
+    padding: 0 .42em .22em;
+    margin: 0;
+    clip-path: none;
+    box-shadow: none;
+    border: none;
+    font: 800 var(--text)/1.2 "PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
+    color: #ffe6ad;
+    background: var(--oak) center / 100% 100% no-repeat;
+  }
+  .stage .wood-button::before { content: none; }
+  .stage :is(.wood-button.gold, .menu-button:not(.secondary)),
+  .stage :is(#sports,#hill)[data-phase=result] .hill-actions .wood-button.gold {
+    color: #421807;
+    background-image: var(--honey);
+    text-shadow: 0 .045em #ffeab3;
+  }
+  .stage .level-intro .wood-button {
+    font: 900 calc(1.4 * var(--text))/1.2 var(--songti);
+    -webkit-text-stroke: .034em;
+    min-height: max(46px,min(7.5dvh,16cqw));
+  }
+  .stage .level-intro .wood-button:is(.gold, :nth-child(2))::before {
+    content: "";
+    position: static;
+    display: block;
+    background: currentColor;
+    width: .72em;
+    height: .83em;
+    margin-right: .52em;
+    clip-path: polygon(0 0,100% 50%,0 100%);
+    box-shadow: none;
+    z-index: auto;
+  }
+  .stage .level-intro .wood-button:nth-child(2)::before {
+    height: .95em;
+    width: .95em;
+    color: #ffce67;
+    margin-right: .32em;
+    clip-path: polygon(0 0, 24% 0, 24% 9%, 79% 9%, 79% 21%, 100% 21%, 100% 53%, 79% 53%, 79% 66%, 24% 66%, 24% 100%, 0 100%);
+  }
+  .stage :is(.hill-credit,.music-credit), .stage .level-intro .music-credit {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .65em;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    box-shadow: none;
+    font-size: var(--small);
+    max-width: none;
+    color: #ffdb93;
+  }
+  .stage .hill-credit button, .stage .music-credit button {
+    color: #ffdc87;
+    font: 700 var(--small)/1.15 system-ui,sans-serif;
+    border: 0;
+    border-bottom: 1px solid #d69052;
+    background: none;
+    padding: .35em .13em;
+    min-height: 42px;
+    box-shadow: none;
+  }
+  .stage :is(.hill-board, .panel, .score-menu, .practice-menu) h1 {
+    display: block;
+    font-size: calc(1.4 * var(--text));
+    color: #ffdd8b;
+    letter-spacing: .04em;
+  }
+  .stage .difficulty-options { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 0; }
+  .stage .difficulty-options .menu-button { display: grid; gap: .25em; padding: .65em 1em .83em; }
+  .stage .difficulty-options strong { font-size: var(--text); }
+  .stage .difficulty-options span { font-size: var(--small); white-space: normal; }
+  .stage .hill-sensitivity { font-size: var(--small); margin: 0; }
+  .stage .hill-sensitivity button { min-height: 44px; min-width: 52px; }
+  .stage .hill-board .air-meter { margin-block: .26em; font-size: var(--text); }
+}
+
+/* Carry the existing HUD onto the rails above and below the game window. */
+@media (orientation: portrait) {
+  .stage[data-view=playing] {
+    --top-row: calc(var(--safe-t) + max(6px,var(--room)*.022));
+    --status: clamp(43px, 6.3dvh, 72px);
+    --verdict: calc((var(--top-row) + var(--status) + var(--y)) / 2);
+    --drum: min(56vw, var(--remaining) * .535, 332px);
+    --beat-box: min(13vw, var(--remaining) * .14);
+    --tap-y: calc(var(--below) + var(--remaining) * .55);
+  }
+  .stage .tap-pad {
+    display: block;
+    overflow: visible;
+    position: absolute;
+    width: var(--drum);
+    height: var(--drum);
+    left: 50%;
+    top: var(--tap-y);
+    translate: -50% -50%;
+    background: none;
+    border: 0;
+    padding: 0;
+    border-radius: 50%;
+    touch-action: none;
+    isolation: isolate;
+  }
+  .tap-pad span {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: url("/art/pad.webp") center / contain no-repeat;
+    filter: drop-shadow(0 4px 1px #210b2ca6) drop-shadow(0 0 20px #ffa433ab);
+  }
+  .tap-pad::before, .tap-pad::after {
+    content: "";
+    position: absolute;
+    width: 21%;
+    aspect-ratio: 1;
+    top: 3%;
+    left: -18%;
+    background: var(--note) center / contain no-repeat;
+    rotate: -32deg;
+    filter: drop-shadow(0 0 5px #ff9f29);
+    z-index: -1;
+  }
+  .tap-pad::after { left: auto; right: -18%; background-image: var(--notes); rotate: 12deg; }
+  .stage:is([data-pressing=true],[data-key-down=true]) .tap-pad span, .tap-pad:active span {
+    transform: translateY(4%) scale(.95);
+    filter: brightness(1.17) drop-shadow(0 0 22px #fff08a);
+  }
+  .stage:is([data-pressing=true],[data-key-down=true]) .tap-pad::before,
+  .stage:is([data-pressing=true],[data-key-down=true]) .tap-pad::after { scale: 1.2; top: -4%; }
+  .stage :is(.sky-score,.practice-progress,.street-score,.combo),
+  .stage[data-screen=playing] .pocket-header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    inset: var(--top-row) auto auto var(--inset);
+    height: var(--status);
+    min-width: 23vw;
+    padding: 0 .9em .17em;
+    border: 0;
+    border-radius: 0;
+    clip-path: none;
+    background: var(--oak) center / 100% 100% no-repeat;
+    color: #ffebba;
+    font: 750 var(--small)/1.2 "PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
+    box-shadow: none;
+    text-shadow: 0 1px #160c25;
+    gap: .25em;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .stage[data-screen=playing] .pocket-header::before,
+  .stage[data-screen=playing] .pocket-header::after,
+  .stage[data-screen=playing]:has(.street-score:not([hidden])) .pocket-header,
+  .stage .space { display: none; }
+  .stage .practice-progress, .stage .controls .combo { left: 52.5%; translate: -50% 0; }
+  .stage .sky-score {
+    display: block;
+    text-align: center;
+    padding: .25em .88em .4em;
+    line-height: 1.1;
+    align-content: center;
+    font-family: var(--pixel);
+    font-size: calc(var(--small) * 1.24);
+  }
+  .stage .sky-score b { color: #fff2ce; }
+  .stage .sport-score small { font-size: .74em; line-height: 1.04; }
+  .stage .street-score { min-width: 33vw; padding-inline: .66em; }
+  .stage .street-score::before { content: none; }
+  .stage .street-label, .stage .street-label b { font-size: var(--small); }
+  .stage .street-windows { gap: .38vw; }
+  .stage .street-windows i { width: 1.03vw; height: 1.4vw; }
+  .stage .pause {
+    position: absolute;
+    top: var(--top-row);
+    right: var(--inset);
+    height: max(44px, var(--status));
+    width: max(44px, var(--status));
+    padding: 0 0 4px;
+    background: var(--key) center / contain no-repeat;
+    clip-path: none;
+    z-index: 1;
+  }
+  .stage .pause::before { content: none; }
+  .stage .pause span { width: 34%; height: 44%; border-inline-width: clamp(4px,1.3vw,8px); }
+  .stage .pause:focus-visible { outline: 2px solid white; }
+  .stage :is(.sport-verdict,.sport-count,.hill-verdict,.hill-count,.count-in,.judgement),
+  .stage #sports:is([data-sport=surf],[data-sport=ski]) .sport-verdict {
+    top: var(--verdict);
+    left: 50%;
+    translate: -50% -50%;
+    margin: 0;
+    font-size: min(9vw,calc(var(--room) * .055));
+    line-height: 1.18;
+    white-space: nowrap;
+    text-shadow: 0 .08em #632617, .03em .14em #301432;
+    -webkit-text-stroke: .13em #58221a;
+    paint-order: stroke fill;
+  }
+  .stage .beat-feedback {
+    inset: 0;
+    width: auto;
+    translate: none;
+  }
+  .stage .judgement { display: flex; align-items: center; justify-content: center; gap: .3em; }
+  .stage .judgement strong { font-size: .98em; }
+  .stage .judgement small { font-size: .5em; -webkit-text-stroke: .14em #361529; paint-order: stroke fill; }
+  .stage :is(#sports,#hill) :is(.sport-verdict,.hill-verdict)[data-grade=perfect i] {
+    display: flex;
+    align-items: center;
+    gap: .22em;
+    width: max-content;
+    font-size: min(10.6vw, var(--room) * .056);
+    filter: drop-shadow(0 0 .14em #ff892393);
+  }
+  .stage :is(.sport-verdict,.hill-verdict)[data-grade=perfect i]::before,
+  .stage :is(.sport-verdict,.hill-verdict)[data-grade=perfect i]::after {
+    content: "";
+    width: .65em;
+    height: .96em;
+    background: #ffe68b;
+    clip-path: polygon(100% 34%,30% 13%,45% 0,100% 34%,100% 51%,0 59%,0 41%,100% 51%,100% 68%,45% 100%,30% 87%,100% 68%);
+  }
+  .stage :is(.sport-verdict,.hill-verdict)[data-grade=perfect i]::after { scale: -1 1; }
+  .stage :is(.conductor,.training-guide,.baton) {
+    position: absolute;
+    inset: calc(var(--below) + var(--remaining) * .018) auto auto 50%;
+    translate: -50% 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: min(1.3dvh, 2.1vw);
+    width: var(--board);
+    max-width: none;
+    height: auto;
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    clip-path: none;
+    color: #fff0b8;
+    text-align: center;
+    font: 750 var(--text)/1.32 "PingFang SC","Microsoft YaHei UI",system-ui,sans-serif;
+    text-shadow: 0 .11em #291434, .07em .12em .15em #32204c;
+    pointer-events: none;
+  }
+  .stage .conductor::before { content: none; }
+  .stage .beat-guide {
+    width: auto;
+    height: auto;
+    gap: min(2vw,1dvh);
+    grid-template-columns: repeat(8,1fr);
+  }
+  .stage .beat-guide[data-pattern=pair] { grid-template-columns: repeat(4,1fr); }
+  .stage .beat-guide[data-pattern=fill] { grid-template-columns: repeat(7,1fr); }
+  .stage .beat-guide i { width: min(9.2vw, var(--remaining) * .108); }
+  .stage .beat-guide[data-pattern=pair] i { width: min(12vw, var(--remaining) * .13); }
+  .stage .practice-tip { font-size: var(--text); }
+  .stage .training-steps { gap: min(3vw, 1.6dvh); }
+  .stage .training-steps i {
+    display: grid;
+    place-content: center;
+    width: var(--beat-box);
+    height: calc(var(--beat-box) * .87);
+    font-size: min(6.8vw, 3.8dvh);
+    border: .1em solid;
+    border-radius: .22em;
+    box-shadow: 0 .1em #22152b,inset 0 .09em #ffffff47;
+  }
+  .stage .training-steps [data-beat=past] { color: #baa4cc; }
+  .stage .training-steps [data-beat=open] { color: #ffca5b; box-shadow: 0 0 .43em #ffa80e99; }
+  .stage .training-steps [data-beat=now] { border-color: #fff6ac; box-shadow: 0 0 .54em #ffef6f; }
+  .stage .training-steps [data-beat=hit] { border-color: #cfffde; }
+  .stage .sport-track {
+    position: absolute;
+    inset: calc(var(--below) + var(--remaining) * .135) auto auto 50%;
+    translate: -50% -50%;
+    display: grid;
+    justify-items: center;
+    gap: min(1.15dvh, 2.4vw);
+    font: 800 calc(var(--text) * 1.22)/1.1 var(--songti);
+    letter-spacing: .08em;
+    color: #ffedb1;
+    text-shadow: 0 .09em #301632, .06em .13em .13em #291550;
+  }
+  .sport-track progress {
+    appearance: none;
+    width: calc(var(--board) * .57);
+    height: clamp(8px,1.24dvh,15px);
+    background: #391d39;
+    border: 2px solid #462139;
+    box-shadow: 0 0 0 1px #e3a666,0 2px 0 1px #371436;
+    border-radius: 2px;
+    --fill: linear-gradient(#ffffcc 20%,#ffca50 21% 75%,#ef822e 76%);
+  }
+  .sport-track progress::-webkit-progress-bar { background: transparent; }
+  .sport-track progress::-webkit-progress-value { background: var(--fill); }
+  .sport-track progress::-moz-progress-bar { background: var(--fill); }
+  .stage :is(.training-guide, .baton) strong, .stage .sport-track span {
+    display: flex;
+    align-items: center;
+    gap: .65em;
+    margin: 0;
+  }
+  .stage :is(.training-guide strong,.baton strong,.sport-track span)::before,
+  .stage :is(.training-guide strong,.baton strong,.sport-track span)::after {
+    content: "";
+    width: .67em;
+    aspect-ratio: 1;
+    background: var(--spark) center / contain no-repeat;
+  }
+
+
+  /* A microphone and a live input meter replace the drum on the hill. */
+  .stage .pulse-line { display: contents; }
+  .stage .hill-beats { gap: min(4vw, 2dvh); margin-top: .5em; }
+  .stage .hill-beats i { width: min(8vw,4dvh); height: auto; aspect-ratio: 1; border-width: .17em; }
+  .stage .baton .air-meter {
+    position: absolute;
+    flex-direction: column;
+    gap: calc(var(--drum) * .08);
+    top: calc(var(--remaining) * .32);
+    width: 100%;
+    color: #ffe593;
+  }
+  .stage .baton .air-meter svg {
+    width: calc(var(--drum) * .69);
+    height: calc(var(--drum) * .69);
+    padding: calc(var(--drum) * .153);
+    border: max(3px, .9vw) solid #ffcd6d;
+    border-radius: 50%;
+    background: #331d35ef;
+    box-shadow: 0 .28em #160b2a, inset 0 0 0 .25em #99512a, 0 0 0 calc(.05em + var(--air,0)*1.3em) #ffe58444;
+  }
+  .stage .baton .air-meter.caught svg { color: #abffdb; border-color: currentColor; }
+  .stage .baton .air-meter span { width: calc(var(--drum) * 1.08); height: min(2.4vh, 1em); background-color: #412440; }
+}
+
+/* Score cards and drill selection. Keep all five grades, the early/late
+   distribution and the current practice segment available at phone sizes. */
+@media (orientation: portrait) {
+  .stage[data-view=result] {
+    --score-size: clamp(12px, var(--unit) * 3.68, 21px);
+    --stat-gap: min(1.15dvh, 2vw);
+  }
+  .stage[data-view=result] :is(.beat-report, .score-menu, .practice-menu),
+  .stage :is(#sports,#hill)[data-phase=result] .hill-board,
+  .stage :is(#sports,#hill)[data-phase=result][data-mode=practice] .hill-board {
+    padding: calc(var(--unit) * 5) min(5.2vw,3.2dvh);
+    gap: var(--stat-gap);
+    font-size: var(--score-size);
+    white-space: normal;
+  }
+  .stage .practice-menu .score-actions .wood-button { min-height: var(--btn); font-size: var(--small); }
+  .stage .sport-points { font-size: calc(var(--score-size) * 2.42); line-height: 1; }
+  .stage .sport-grades, .stage .sport-summary { font-size: var(--score-size); }
+  .stage .sport-grades { padding: .24em 0 .41em; margin: 0; border-block: 1px solid #885235; }
+  .stage .sport-grades b { display: block; margin-top: .1em; line-height: 1; }
+  .stage .drill-list { padding: 0 0 .33em; font-size: var(--score-size); }
+  .stage .drill-parts { gap: .42em; }
+  .stage .drill-part { padding: .27em .04em; min-height: 44px; }
+  .stage .drill-part small { display: block; font-size: .86em; }
+  .stage .drill-list .timing-chart { font-size: 1em; text-align: start; }
+  .stage .timing-chart { font-size: var(--small); padding-left: .65em; }
+  .stage .timing-bars { height: calc(var(--unit) * 7.5); margin: .19em 0; }
+  .stage .timing-axis { font-size: .91em; }
+  .stage .report-summary { grid-template-columns: 15% 34% minmax(0,1fr); gap: .3em; text-align: left; }
+  .stage .rating { font-size: calc(var(--score-size) * 3.6); }
+  .stage .score-column { font-size: var(--small); gap: .14em; }
+  .stage .score-column b { font-size: 1.13em; }
+  .stage .points { font-size: 1.85em; }
+  .stage .grade-totals { font-size: var(--small); padding-top: .45em; margin: 0; }
+  .stage .grade-totals span:last-child { font-size: .85em; }
+  .stage .grade-totals span b { display: block; font-size: var(--text); }
+  .stage .practice-menu ul { width: 100%; }
+  .stage .practice-menu li { grid-template-columns: auto auto 1fr auto; gap: .42em; }
+  .stage .practice-menu li + li { padding-top: .29em; margin-top: .29em; }
+  .stage .practice-menu h2, .stage .tally, .stage .pattern-scores { font-size: var(--small); }
+  .stage .practice-menu li .wood-button { padding-inline: .85em; font-size: var(--small); min-height: 43px; }
+  .stage .practice-menu strong { font-size: calc(var(--score-size) * 1.36); }
+  .stage .score-menu, .stage .practice-menu { flex-direction: column; }
+  .stage .score-details { width: 100%; }
+  .stage .score-overview, .stage .pattern-scores { flex-wrap: wrap; justify-content: center; gap: .63em; }
+  .stage .score-overview h1 { width: 100%; }
+  .stage .result-label { border: 0; padding: 0; font-size: var(--small); }
+  .stage .result-score { font-size: calc(var(--text) * 1.45); }
+  .stage .pattern-scores { justify-content: space-evenly; padding: .69em 0; margin-top: .4em; border-top: 1px solid #8a553c; }
+  .stage .pattern-scores .digits { display: block; }
+  .stage :is(#hill,#sports)[data-phase=result] .hill-actions [data-part] { font-size: var(--small); }
+}
+
+@media (orientation: portrait) and (max-height: 780px), (orientation: portrait) and (min-aspect-ratio: 2/3) {
+  .stage .level-intro { gap: 1dvh; padding: 2.85dvh 6vw; }
+  .stage .level-intro :is(.title-menu,.hill-board) { gap: min(1.45dvh, 3vw); }
+  .stage .level-intro .title-actions { grid-template-columns: 1fr 1fr; }
+  .stage .level-intro .title-actions .gold { grid-column: 1 / -1; }
+  .stage .level-intro .title-actions .wood-button:not(.gold) { font-size: var(--text); }
+  .stage :is(.hill-credit,.music-credit), .stage .level-intro .music-credit { font-size: max(11px, var(--small) * .95); gap: .45em; }
+  .stage .level-intro .wood-button { min-height: max(44px,6.9dvh); }
+  .stage[data-view=result]:not([data-screen=home]) { --port: min(54vw,var(--room)*.34); --y: calc(var(--safe-t) + 6px); }
+  .stage:is([data-screen=sports],[data-screen=hill])[data-view=result] :is(.play-frame,#sports canvas,#hill canvas) { left: 69%; }
+  .stage .drill-list .timing-chart { margin-bottom: .28em; }
+  .stage .drill-part { min-height: 43px; padding-block: 2px; }
+  .stage[data-view=result] :is(.beat-report, .score-menu, .practice-menu),
+  .stage :is(#sports,#hill)[data-phase=result] .hill-board,
+  .stage :is(#sports,#hill)[data-phase=result][data-mode=practice] .hill-board {
+    padding-block: calc(4.6 * var(--unit));
+    gap: calc(1.6 * var(--unit));
+  }
+  .stage .sport-grades b { display: inline; }
+}
+
+/* On a sideways phone the entire playfield becomes the pad. Reserve the
+   left for Mallow and use the right for the current choice or report. */
+@media (orientation: landscape) and (max-height: 560px),
+       (orientation: landscape) and (pointer: coarse) {
+  .game:has(.stage:not([data-screen=home],[data-screen=scenes])) {
+    background: #17132c url("/art/town.webp") center 74% / cover no-repeat;
+  }
+  .stage:not([data-screen=home],[data-screen=scenes]) {
+    width: min(calc(100vw - 2 * max(var(--safe-l),var(--safe-r))), 177.77778dvh);
+    --land-size: clamp(12px, min(1.9cqw,3.65dvh), 19px);
+    --land-button: clamp(40px, 11dvh, 58px);
+    --land-gap: min(1.3dvh, .87cqw);
+    --land-bottom: max(2%, var(--safe-b));
+  }
+  .stage:not([data-screen=home],[data-screen=scenes],[data-view=playing]) {
+    width: min(calc(100vw - 2 * max(var(--safe-l),var(--safe-r))),204dvh);
+    height: 100dvh;
+    aspect-ratio: auto;
+    background: transparent;
+    --panel-w: max(42cqw, min(47vw,275px));
+    --port: min(116dvh, calc(94cqw - var(--panel-w)));
+    --center: calc((98cqw - var(--panel-w)) / 2);
+    --trim: max(5px,min(1cqw,1.6dvh));
+  }
+  .stage[data-view=result]:not([data-screen=home],[data-screen=scenes]) { --panel-w: 54cqw; }
+  .stage:not([data-view=playing]) #sports { background: transparent; }
+  .stage:not([data-screen=home],[data-screen=scenes],[data-view=playing]) :is(.play-frame, #workshop, #sports canvas, #hill canvas) {
+    position: absolute;
+    inset: 49% auto auto var(--center);
+    translate: -50% -50%;
+  }
+  .stage:not([data-screen=home],[data-screen=scenes],[data-view=playing]) :is(#workshop, #sports canvas, #hill canvas) {
+    width: var(--port);
+    height: calc(var(--port) * .5625);
+    clip-path: polygon(5% 0,95% 0,97% 5%,100% 8%,100% 92%,97% 95%,95% 100%,5% 100%,3% 95%,0 92%,0 8%,3% 5%);
+  }
+  .stage:not([data-screen=home],[data-screen=scenes],[data-view=playing]) .play-frame {
+    display: block;
+    width: calc(var(--port) + var(--trim) * 2);
+    height: calc(var(--port) * .5625 + var(--trim) * 2);
+    border-image: var(--wood) 79 fill / calc(var(--trim) * 3.4);
+    filter: drop-shadow(0 3px 3px #24122499);
+  }
+  .stage[data-screen=scenes] .overlay { width: min(calc(100vw - 2 * max(var(--safe-r),var(--safe-l))), 177.7778dvh); }
+  .stage .to-town { left: 2cqw; top: max(2dvh, var(--safe-t)); }
+  .stage .scene-back {
+    font-size: var(--land-size);
+    min-height: var(--land-button);
+    padding: .3em 1.05em .5em;
+    border: none;
+    box-shadow: none;
+    background: var(--oak) center / 100% 100% no-repeat;
+  }
+  .stage .pause { min-width: 45px; min-height: 44px; }
+  .stage :is(.music-credit, .hill-credit) {
+    font-size: clamp(11px, min(1.7cqw,3.46dvh), 16px);
+    bottom: var(--land-bottom);
+    padding: .15em .65em;
+  }
+  .stage :is(.music-credit, .hill-credit) button { min-height: 37px; font-size: inherit; }
+  .stage .hill-credit, .stage .music-credit { bottom: max(1%,var(--safe-b)); }
+  .stage .hill-credit { padding-block: .4em; }
+  .stage .hill-credit:has(button) { padding-block: 0; }
+  .stage[data-view=playing] .tap-pad { display: none; }
+  .stage .level-intro .title-menu,
+  .stage :is(#sports, #hill) .hill-board,
+  .stage :is(#sports,#hill)[data-phase=result] .hill-board,
+  .stage :is(#sports,#hill)[data-phase=result][data-mode=practice] .hill-board {
+    position: absolute;
+    inset: 49% 2% auto auto;
+    translate: 0 -50%;
+    display: flex;
+    flex-direction: column;
+    gap: var(--land-gap);
+    justify-content: center;
+    width: var(--panel-w);
+    height: auto;
+    border: 0;
+    padding: min(2.75cqw, 5dvh) 2.5cqw;
+    color: #ffe8bb;
+    background: var(--wood) center / 100% 100% no-repeat;
+    font-size: var(--land-size);
+    text-align: center;
+    box-shadow: none;
+    border-radius: 0;
+    text-shadow: 0 1px #371d19;
+  }
+  .stage .level-intro .plaque-art { display: none; }
+  .stage .level-intro .title-menu h1 {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    color: #ffda83;
+    font-size: 2.91cqw;
+    clip-path: none;
+  }
+  .stage .opening-rule { position: static; font-size: inherit; }
+  .stage .opening-rule::before, .stage .opening-rule::after { display: none; }
+  .stage .hill-board h1 { font-size: max(17px, min(5.6dvh, 3.05cqw)); }
+  .stage .hill-board p { margin: 0; font-size: inherit; line-height: 1.35; }
+  .stage .sport-keys, .stage .mic-note, .stage .hill-sensitivity { font-size: var(--land-size); margin: .26em 0; }
+  .stage .hill-sensitivity button { min-height: 37px; min-width: 41px; }
+  .stage :is(.hill-actions,.title-actions) {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: var(--land-gap);
+  }
+  .stage :is(.hill-actions,.title-actions) button:first-child:nth-last-child(3),
+  .stage :is(.hill-actions,.title-actions) button:only-child { grid-column: 1 / -1; }
+  .stage :is(.hill-actions,.title-actions) button,
+  .stage :is(#sports,#hill)[data-phase=result] .hill-actions .wood-button {
+    font-size: var(--land-size);
+    min-height: var(--land-button);
+    min-width: 0;
+    padding: 0 .2em .17em;
+    margin: 0;
+    background: var(--oak) center / 100% 100% no-repeat;
+    border: none;
+    box-shadow: none;
+    clip-path: none;
+  }
+  .stage :is(.hill-actions,.title-actions) .wood-button::before { content: none; }
+  .stage :is(.hill-actions,.title-actions) .wood-button.gold,
+  .stage :is(#sports,#hill)[data-phase=result] .hill-actions .wood-button.gold { background-image: var(--honey); }
+  .stage .panel {
+    position: absolute;
+    inset: 49% 2% auto auto;
+    translate: 0 -50%;
+    width: var(--panel-w);
+    padding: 2.7cqw 2.35cqw;
+    background: var(--wood) center / 100% 100% no-repeat;
+    box-shadow: none;
+    border: none;
+  }
+  .stage .actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .stage .actions button { min-width: 0; padding-inline: .2em; }
+  .stage .actions button:only-child { grid-column: span 2; }
+  .stage .panel .difficulty-options { grid-template-columns: 1fr; margin: .75em 0; }
+  .stage .panel .difficulty-options button { gap: .25em; }
+  .stage .panel button { min-height: var(--land-button); font-size: var(--land-size); }
+  .stage .panel p, .stage .difficulty-options span { font-size: var(--land-size); }
+  .stage .difficulty-options .menu-button { padding: .45em; }
+  .stage .difficulty-options strong { font-size: max(16px,2.4cqw); }
+  .stage .difficulty-options button { white-space: normal; }
+  .stage .difficulty-options span { white-space: normal; }
+  .stage .training-guide, .stage .practice-progress, .stage .practice-tip,
+  .stage .sport-grades, .stage .sport-summary { font-size: max(11px,1.79cqw); }
+  .stage .sport-grades { line-height: 1.1; margin: 0; padding-top: .32em; }
+  .stage .sport-grades b { display: inline; }
+  .stage .sport-points { font-size: max(21px,3.25cqw); line-height: 1; }
+  .stage .sport-verdict, .stage .hill-verdict { font-size: 4.55cqw; line-height: 1.18; }
+  .stage .hill-verdict { left: 62%; top: 21%; }
+  .stage .baton, .stage .training-guide, .stage .space, .stage .street-score, .stage .conductor { bottom: var(--land-bottom); }
+  .stage .pulse-line, .stage .baton { font-size: var(--land-size); }
+  .stage .pulse-line { padding: .38em 1em; }
+  .stage .space { font-size: 0; }
+  .stage .space::after { content: "轻点"; font: 800 2.35cqw/1 system-ui,sans-serif; }
+  .stage .judgement strong { font-size: max(16px,2.92cqw); }
+  .stage .judgement small { font-size: max(11px,1.58cqw); }
+  .stage .combo { font-size: max(10px,1.7cqw); }
+  .stage .conductor { min-width: 31cqw; }
+  .stage :is(#sports,#hill)[data-phase=result][data-mode=practice] .hill-board {
+    width: var(--panel-w);
+    top: 50%;
+    padding: 2.15cqw 3.2cqw;
+    gap: .5cqw;
+  }
+  .stage :is(#sports,#hill)[data-phase=result][data-mode=practice] .hill-actions { display: flex; }
+  .stage .drill-list { font-size: max(11px,min(1.75cqw,3.47dvh)); padding-bottom: .4em; }
+  .stage .drill-heading { margin-bottom: .3em; }
+  .stage .drill-part { min-height: var(--land-button); padding: .07em; }
+  .stage .drill-part small { display: block; }
+  .stage .drill-list .timing-chart { margin-bottom: .24em; }
+  .stage:is([data-screen=practice-done],[data-screen=result]) .overlay {
+    display: flex;
+    flex-flow: column;
+    gap: 1.06cqw;
+    justify-content: center;
+    align-items: flex-end;
+    padding: 0 2cqw var(--safe-b) 0;
+  }
+  .stage .beat-report, .stage .score-menu, .stage .practice-menu {
+    position: relative;
+    inset: auto;
+    width: calc(var(--panel-w) + 1cqw);
+    height: auto;
+    padding: 1.1cqw 1.8cqw;
+    transform: none;
+    background: #301b20f7;
+    border: 2px solid #c4814a;
+    box-shadow: 0 2px 0 #1e0c1e;
+  }
+  .stage .score-menu, .stage .practice-menu { display: flex; flex-direction: column; gap: .8cqw; }
+  .stage .score-menu img, .stage .practice-menu img, .stage .practice-menu h1 { display: none; }
+  .stage .report-summary { grid-template-columns: 6.5cqw 17.8cqw 1fr; }
+  .stage .score-column, .stage .score-column b, .stage .timing-chart, .stage .grade-totals,
+  .stage .grade-totals span:last-child, .stage .timing-axis, .stage .pattern-scores,
+  .stage .tally, .stage .practice-menu h2, .stage .result-label { font-size: max(10px,1.68cqw); }
+  .stage .grade-totals b { font-size: max(11px,1.84cqw); }
+  .stage .score-overview, .stage .pattern-scores { justify-content: center; }
+  .stage .score-actions { display: flex; width: 100%; max-width: none; flex-wrap: nowrap; justify-content: center; }
+  .stage .practice-menu .score-actions .wood-button { min-height: var(--land-button); }
+  .stage :is(.score-menu,.practice-menu) .wood-button { flex: 1; font-size: max(11px,1.82cqw); min-height: var(--land-button); }
+  .stage .practice-menu li { grid-template-columns: auto auto 1fr auto; gap: 1.6cqw; }
+  .stage .practice-menu strong { font-size: 2.35cqw; }
+}
+
+@media (orientation: portrait) and (min-aspect-ratio: 5/6) {
+  .stage[data-view=playing] { --tap-y: calc(var(--below) + var(--remaining) * .59); }
+  .stage:not([data-screen=home],[data-screen=scenes],[data-view=playing],[data-view=result]) {
+    --port: calc(var(--room) * .52);
+  }
+  .stage[data-view=result]:not([data-screen=home]) { --port: calc(var(--room) * .275); }
+  .stage .level-intro .sport-keys { font-size: var(--small); }
+  .stage .difficulty-options .menu-button { padding-block: .3em .55em; }
+  .stage .hill-sensitivity button { min-height: 39px; }
+  .stage .hill-actions button, .stage .level-intro .wood-button { min-height: 41px; }
+}

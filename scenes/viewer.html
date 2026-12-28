@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mallow 的节奏小镇 · 三维场景</title>
+<style>
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{width:100%;height:100%;margin:0;background:#110f1e;color:#ffefcf;font:600 15px "Microsoft YaHei UI",sans-serif}
+  body{display:grid;place-items:center;overflow:hidden}
+  canvas{width:min(100vw,177.77778dvh);height:auto;aspect-ratio:16/9;touch-action:none;cursor:grab}
+  canvas:active{cursor:grabbing}
+  nav{position:fixed;bottom:max(4dvh,12px);display:flex;flex-direction:column;gap:.5rem;align-items:center;transition:opacity .3s}
+  nav.idle:not(:focus-within):not(:hover){opacity:0}
+  .group{display:flex;gap:5px;padding:5px;background:#221627ed;box-shadow:0 3px #25152680,0 6px 16px #140d2540;border:1px solid #f3c48a;border-radius:12px}
+  button{border-radius:7px;border:1px solid transparent;padding:8px 12px;color:inherit;background:transparent;cursor:pointer;white-space:nowrap;font:inherit}
+  button:hover,button:focus-visible{border-color:#f5d8a3;background:#633e3e}
+  button[aria-pressed=true]{background:linear-gradient(#ffe2a2,#f7ae54);color:#42241c}
+  .controls{font-size:.86em}
+  .controls button{padding:5px 9px}
+  #status{position:fixed;top:8%;background:#241927d9;padding:.85em 1.25em;border-radius:8px}
+  @media(max-width:640px),(max-height:450px){body{font-size:12px}button{padding:6px 8px}nav{gap:4px}.controls button{padding:4px 6px}}
+  @media(prefers-reduced-motion:reduce){nav{transition:none}}
+</style>
+<canvas width="1600" height="900" aria-label="拖动查看场景，滚轮缩放，空格暂停，双击复位"></canvas>
+<nav aria-label="场景和镜头">
+  <div class="group">
+    <button data-scene="aerobics">肉垫节拍操</button>
+    <button data-scene="ski">极光雪道</button>
+    <button data-scene="surf">芒果湾冲浪</button>
+  </div>
+  <div class="group controls">
+    <button id="play" title="空格键">暂停</button>
+    <button id="auto" title="0">运镜</button>
+    <button id="reset" title="R 或双击">复位</button>
+    <button id="full" title="F">全屏</button>
+  </div>
+</nav>
+<div role="status" id="status">加载场景…</div>
+<script id="models" type="application/json">__MODELS__</script>
+<script>__RUNTIME__</script>
+</html>
