@@ -8,7 +8,7 @@ import { SPORTS, SPORT_GOOD_MS, sportDownbeat, SportJudge, type Sport, type Spor
 import { SportsStage } from './sports-stage.ts';
 import { courseFor, review, unitAt, type Course, type Lesson } from './practice.ts';
 import { drillButtons, drillProgress, reviewButton, trainingGuide } from './practice-panel.ts';
-import { formatSignedMs, subscribeSettings } from './settings.ts';
+import { formatSignedMs, subscribeSettings, type Cat } from './settings.ts';
 import { ratingFor, recordSceneBest } from './score.ts';
 import { triggerPop } from './feedback.ts';
 import { timingChart } from './timing-chart.ts';
@@ -126,6 +126,8 @@ export class SportsGame {
     });
     reducedMotion.addEventListener('change', () => this.schedule());
   }
+
+  prepareCat(cat: Cat) { return this.stage?.prepareCat(cat); }
 
   enter(sport: Sport) {
     this.leave();

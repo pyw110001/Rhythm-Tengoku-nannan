@@ -5,8 +5,9 @@ import { BPM, HIT_WINDOW_MS, PATTERNS, TRACK, phraseCount } from './rhythm.ts';
 import type { Difficulty, Pattern, VerdictCounts } from './rhythm.ts';
 import { getAllSceneBests } from './score.ts';
 import type { PersonalBest, SceneBest, SceneId, Score } from './score.ts';
-import { formatSignedMs, getSettings } from './settings.ts';
-import type { GameSettings } from './settings.ts';
+import { catNames, formatSignedMs, getSettings } from './settings.ts';
+import { catUrl, workshopTitle } from './cat-art.ts';
+import type { Cat, GameSettings } from './settings.ts';
 
 export const patternNames = { pair: '两拍', bar: '四拍', stop: '顿奏', fill: '加花' } as const;
 export const difficultyNames: Record<Difficulty, string> = { easy: '轻松', advanced: '进阶' };
@@ -44,9 +45,14 @@ function sceneBadgesMarkup(records: Partial<Record<Difficulty, SceneBest>> | und
   return pills.length ? `<span class="scene-badges">${pills.join('')}</span>` : '';
 }
 
+export function sceneImage(action: string, cat: Cat) {
+  if (cat === 'milk') return `${art}milk/card-${action}.webp`;
+  return `${art}${action === 'workshop' || action === 'hill' ? 'scenes' : action}.webp`;
+}
+
 export function scenesMenu() {
   const bests = getAllSceneBests();
-  const { hillKeyMode } = getSettings();
+  const { hillKeyMode, cat } = getSettings();
   const scenes: readonly [SceneId, string, string, string][] = [
     ['workshop', '夜灯工坊', ' · 轻点或空格敲击', 'M2 6h20v2h2v9h-2v2H2v-2H0V8h2z M2 8v6h20V8z M2 16v1h20v-1z'],
     ['hill', '蒲公英山丘', hillKeyMode ? ' · 按键或麦克风' : ' · 麦克风轻吹', 'M10 0h4v1h2v2h1v9h-1v2h-2v1h-4v-1H8v-2H7V3h1V1h2z M3 10h2v4h2v2h3v1h4v-1h3v-2h2v-4h2v5h-2v2h-2v1h-3v4h3v2H7v-2h3v-4H7v-1H5v-2H3z'],
@@ -68,7 +74,7 @@ export function scenesMenu() {
       ${scenes.map(([action, title, control, icon]) => `
         <button class="scene-card" data-action="${action}" type="button" aria-label="${title}${control}">
           <span class="scene-frame">
-            <span class="scene-view"><img src="${art}${action === 'workshop' || action === 'hill' ? 'scenes' : action}.webp" alt="" draggable="false"></span>
+            <span class="scene-view"><img src="${sceneImage(action, cat)}" alt="" draggable="false"></span>
             ${action === 'hill' ? `<span class="scene-mic-tag">${micTagSvg}${hillKeyMode ? '按键/麦' : '麦克风'}</span>` : ''}
             ${sceneBadgesMarkup(bests[action])}
           </span>
@@ -81,13 +87,13 @@ export function scenesMenu() {
   </section>`;
 }
 
-export function titleMenu() {
+export function titleMenu(cat = getSettings().cat) {
   return `<button class="scene-back" type="button" data-action="scenes">切换场景</button>
   ${settingsTriggerButton('音频与延迟设置')}
   <div class="level-intro">
   <section class="wood-plaque title-menu" aria-labelledby="game-title">
-    <img class="plaque-art" src="${art}title-plaque.webp" alt="">
-    <h1 id="game-title" class="screen-reader">Mallow 的夜灯工坊</h1>
+    <img class="plaque-art" src="${catUrl(cat, 'title-plaque')}" alt="">
+    <h1 id="game-title" class="screen-reader">${workshopTitle(cat)}</h1>
     <p class="opening-rule"><span class="key-rule">猫拍一、二，你按空格接三、四。</span><span class="touch-rule">猫拍一、二，你轻点接三、四。</span></p>
     <div class="pocket-only sport-keys" aria-hidden="true"><span><b>1</b><b>2</b><b class="accent">3</b><b class="accent">4</b></span></div>
     <div class="title-actions">
@@ -192,6 +198,15 @@ export function settingsModalHtml(settings: GameSettings, canCalibrate: boolean)
   return `<section class="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <h2 id="settings-title">设置与校准</h2>
     <button type="button" class="settings-close" data-settings="close" aria-label="关闭设置">×</button>
+    <div class="cat-picker" role="group" aria-label="选择猫猫">
+      ${(Object.keys(catNames) as Cat[]).map(cat => `
+        <button type="button" data-settings="cat" data-cat="${cat}" aria-pressed="${settings.cat === cat}">
+          <img src="${art}portraits/${cat}.webp" alt="" draggable="false">
+          <span>${catNames[cat]}<small>${cat === 'milk' ? '白色长毛猫' : '蓝眼布偶'}</small></span>
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M1 7h3v2h2v2h1V9h2V7h2V5h2V3h3v4h-2v2h-2v2h-2v2H8v2H5v-2H3v-2H1z"/></svg>
+        </button>`).join('')}
+    </div>
+    <div class="cat-status" role="status"></div>
     <div class="settings-row">
       <label for="setting-mute">全部静音<small>关闭配乐与按键音效</small></label>
       <button id="setting-mute" type="button" class="settings-toggle" data-settings="mute" aria-pressed="${settings.muted}">${settings.muted ? '已静音' : '关闭'}</button>

@@ -106,14 +106,14 @@
   height: 100%;
   object-fit: cover;
 }
-.scene-card:is([data-action=workshop], [data-action=hill]) img {
+.stage:not([data-cat=milk]) .scene-card:is([data-action=workshop], [data-action=hill]) img {
   position: absolute;
   width: 251%;
   height: auto;
   top: -57.5%;
   left: -18%;
 }
-.scene-card[data-action=hill] img { left: -133%; }
+.stage:not([data-cat=milk]) .scene-card[data-action=hill] img { left: -133%; }
 .scene-plaque {
   position: absolute;
   left: 11.8%;

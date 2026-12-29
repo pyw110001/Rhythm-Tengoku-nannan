@@ -1,4 +1,7 @@
 import { greetAt, greetingColumns, greetingFrames } from './town-motion.ts';
+import { milkColumns, milkCurled, milkGreetAt, milkNap, milkRows, milkResumeMs } from './milk-motion.ts';
+import { catNames, type Cat } from './settings.ts';
+import { catUrl, greetingUrl, townTitle } from './cat-art.ts';
 
 const rows = Math.ceil(greetingFrames.length / greetingColumns);
 
@@ -24,10 +27,13 @@ function lightPosition(x: number, layout: string) {
 export class Town {
   private readonly root: HTMLElement;
   private readonly cat: HTMLElement;
+  private readonly titleSuffix = document.title.match(/ · .+$/)?.[0] ?? '';
   private started = 0;
   private tapped = -Infinity;
   private timer = 0;
   private last = -1;
+  private milk = false;
+  private asleep = false;
 
   constructor(
     stage: HTMLElement,
@@ -36,7 +42,6 @@ export class Town {
   ) {
     this.root = stage.querySelector('.town')!;
     this.cat = this.root.querySelector('.welcome-cat')!;
-    this.cat.style.backgroundSize = greetingColumns * 100 + '% ' + rows * 100 + '%';
     const sky = this.root.querySelector('.sky-lights')!;
     for (const [layout, points] of Object.entries(lights)) {
       points.forEach(([x, y, size = layout === 'wide' ? 1.5 : 2.8], i) => {
@@ -53,7 +58,9 @@ export class Town {
       sky.appendChild(document.createElement('em')).className = name;
     }
     this.root.querySelector('.greeter')!.addEventListener('click', () => {
+      this.asleep = this.last === milkNap || this.last === milkCurled;
       this.tapped = performance.now();
+      if (this.milk) this.started = this.tapped - milkResumeMs;
       this.onGreet?.();
       if (!this.reduced.matches) {
         this.root.querySelectorAll('.hello-notes i').forEach((note, i) => {
@@ -72,6 +79,23 @@ export class Town {
     reduced.addEventListener('change', this.paint);
   }
 
+  setCat(cat: Cat) {
+    this.milk = cat === 'milk';
+    this.last = -1;
+    const title = townTitle(cat);
+    const wordmark = this.root.querySelector<HTMLImageElement>('#town-title img')!;
+    wordmark.src = catUrl(cat, 'wordmark');
+    wordmark.alt = title;
+    document.title = title + this.titleSuffix;
+    this.root.closest('main')!.setAttribute('aria-label', title);
+    this.cat.style.backgroundImage = `url("${greetingUrl(cat)}")`;
+    this.cat.style.backgroundSize = (this.milk ? milkColumns : greetingColumns) * 100 + '% '
+      + (this.milk ? milkRows : rows) * 100 + '%';
+    this.root.querySelector('.greeter')!.setAttribute('aria-label', `和 ${catNames[cat]} 打招呼`);
+    this.root.querySelector('.change-cat b')!.textContent = catNames[cat];
+    this.visible(!this.root.hidden);
+  }
+
   visible(active: boolean) {
     this.root.hidden = !active;
     this.started = performance.now();
@@ -83,11 +107,14 @@ export class Town {
     window.clearTimeout(this.timer);
     if (this.root.hidden || document.hidden) return;
     const now = performance.now();
-    const frame = greetAt(now - this.started, now - this.tapped, this.reduced.matches);
+    const frame = this.milk
+      ? milkGreetAt(now - this.started, now - this.tapped, this.reduced.matches, this.asleep)
+      : greetAt(now - this.started, now - this.tapped, this.reduced.matches);
     if (frame !== this.last) {
       this.last = frame;
-      const x = (frame % greetingColumns) / (greetingColumns - 1);
-      const y = Math.floor(frame / greetingColumns) / (rows - 1);
+      const columns = this.milk ? milkColumns : greetingColumns;
+      const x = (frame % columns) / (columns - 1);
+      const y = Math.floor(frame / columns) / ((this.milk ? milkRows : rows) - 1);
       this.cat.style.backgroundPosition = x * 100 + '% ' + y * 100 + '%';
     }
     if (!this.reduced.matches || now - this.tapped < 1050) {

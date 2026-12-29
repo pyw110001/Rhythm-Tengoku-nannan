@@ -352,6 +352,70 @@
   translate: 0 1px;
 }
 
+.cat-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 8px;
+}
+.cat-picker button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: clamp(5px, 1.5vw, 10px);
+  padding: 6px;
+  border: 2px solid #925533;
+  border-radius: 9px;
+  color: #ffedc7;
+  text-shadow: 0 2px #241016;
+  background: linear-gradient(#3b1e22, #2c161a);
+  box-shadow: inset 0 2px #1f1015, 0 2px #1c0c15;
+  font: 700 20px/1.1 var(--pixel);
+}
+.cat-picker button[aria-pressed="true"] {
+  border-color: #ffe390;
+  color: #ffdc7a;
+  background: radial-gradient(ellipse at 20% 90%, #af5b32, transparent 68%), #69341e;
+  box-shadow: inset 0 0 0 2px #b97136, 0 2px #1c0c15;
+}
+.cat-picker button:focus-visible { outline: 3px solid #a0ffe1; outline-offset: 2px; }
+.cat-picker img {
+  width: clamp(48px, 14vw, 72px);
+  aspect-ratio: 1;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 0 #28111d88);
+  image-rendering: pixelated;
+}
+.cat-picker [data-cat=milk] img { image-rendering: auto; }
+.cat-picker small {
+  display: block;
+  font: 500 12px/1.5 "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  color: #f1caa2;
+  margin-top: 3px;
+  white-space: nowrap;
+}
+.cat-picker svg { display: none; position: absolute; right: 7px; top: 5px; width: 14px; }
+.cat-picker [aria-pressed="true"] svg { display: block; }
+.cat-picker button[data-loading] { border-style: dashed; }
+.cat-status:not(:empty) { color: #ffb899; font-size: 13px; }
+.cat-status:empty { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .cat-picker img { transition: transform .17s ease-out; }
+  .cat-picker button:is(:hover, :focus-visible) img { transform: translateY(-3px) rotate(-5deg); }
+  .cat-picker button:active img { transform: translateY(2px); }
+}
+@media (max-width: 420px) {
+  .cat-picker { gap: 6px; }
+  .cat-picker button { font-size: 17px; gap: 4px; padding: 5px 3px; }
+  .cat-picker svg { width: 12px; right: 4px; top: 3px; }
+  .cat-picker small { font-size: 11px; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .cat-picker img { width: 48px; }
+  .cat-picker button { padding-block: 2px; }
+}
+
 .settings-row {
   display: flex;
   flex-wrap: wrap;
@@ -1439,4 +1503,51 @@ button.settings-toggle[aria-pressed="true"]::after {
   .settings-row {
     padding: 7px 0;
   }
+}
+
+/* Keep the close button and the two cats visible on short touch screens. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .settings-modal {
+    width: min(94vw, 710px);
+    display: grid;
+    grid-template-columns: minmax(128px, 1fr) minmax(0, 2.85fr);
+    column-gap: 16px;
+    padding: 13px 18px;
+  }
+  .settings-modal h2 { grid-column: 1 / -1; margin-bottom: 4px; }
+  .settings-close { top: 9px; width: 32px; height: 32px; }
+  .cat-picker {
+    grid-row: 2 / span 5;
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+    align-self: stretch;
+    margin: 6px 0 3px;
+  }
+  .cat-picker button { justify-content: center; font-size: 17px; gap: 6px; }
+  .cat-picker img { width: clamp(43px, 7.8vw, 68px); }
+  .cat-status { grid-row: 7; grid-column: 1 / -1; }
+  .settings-row { grid-column: 2; gap: 4px; padding: 4px 0; }
+  .settings-row small { font-size: 11px; }
+  .settings-slider input[type="range"] { width: min(26vw, 182px); }
+  .offset-stepper { gap: 4px; }
+  .offset-stepper button { padding-inline: 7px; }
+  .offset-stepper .offset-value { min-width: 63px; }
+}
+@media (orientation: landscape) and (max-height: 359px),
+       (orientation: landscape) and (max-height: 480px) and (max-width: 699px) {
+  .settings-modal { font-size: 13px; column-gap: 10px; }
+  .settings-row { min-height: 37px; padding-block: 3px; }
+  .settings-row small { display: none; }
+  .offset-stepper button { font-size: 12px; padding-inline: 5px; }
+  .offset-stepper .offset-value { min-width: 56px; padding-inline: 4px; font-size: 13px; }
+  .cat-picker small { font-size: 11px; }
+}
+@media (orientation: portrait) and (max-height: 670px) {
+  .settings-row { padding-block: 7px; gap: 6px; align-items: center; }
+  .settings-row small { font-size: 11px; }
+  .settings-slider input[type="range"] { width: 30vw; }
+  .settings-slider { gap: 4px; }
+  .offset-stepper { gap: 4px; }
+  .offset-stepper button { font-size: 12px; padding-inline: 6px; }
+  .offset-stepper .offset-value { min-width: 56px; padding-inline: 4px; }
 }

@@ -5,6 +5,7 @@ import './practice.css';
 import { HillGame } from './hill-game.ts';
 import { SportsGame } from './sports-game.ts';
 import { Town, Crossing } from './town.ts';
+import { catUrl, decodeArt, greetingUrl, workshopTitle } from './cat-art.ts';
 import { present, connectPad, setHoldVisual, setCountingVisual } from './pocket.ts';
 import './town.css';
 import './pocket.css';
@@ -34,11 +35,11 @@ import { BeatFeedback } from './feedback.ts';
 import { gradeFor, recordBest, recordSceneBest, scoreBeats } from './score.ts';
 import {
   formatSignedMs, getSettings, resetOffset, stepOffset, subscribeSettings, updateSettings,
-  type GameSettings,
+  isCat, type Cat, type GameSettings,
 } from './settings.ts';
 import {
   button, challengeResult, difficultyMenu, difficultyNames, panel, practiceResult, scenesMenu,
-  settingsModalHtml, settingsTriggerButton, titleMenu,
+  sceneImage, settingsModalHtml, settingsTriggerButton, titleMenu,
 } from './menus.ts';
 
 const charts = {
@@ -129,6 +130,8 @@ let interruptedPanel: { screen: Screen; content: string } | null = null;
 let settingsOpen = false;
 let settingsTriggerFocus: HTMLElement | null = null;
 const initialSettings = getSettings();
+stageElement.dataset.cat = initialSettings.cat;
+town.setCat(initialSettings.cat);
 let offsetMs = initialSettings.offsetMs;
 stageElement.dataset.hillKey = String(initialSettings.hillKeyMode);
 const sports = new SportsGame(
@@ -152,6 +155,9 @@ connectPad(stageElement, stamp => {
 
 function syncSettingsModal(s: GameSettings) {
   if (!settingsOpen) return;
+  for (const button of settingsBackdrop.querySelectorAll<HTMLButtonElement>('[data-settings="cat"]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.cat === s.cat));
+  }
   const muteBtn = settingsBackdrop.querySelector<HTMLButtonElement>('[data-settings="mute"]');
   if (muteBtn) {
     muteBtn.setAttribute('aria-pressed', String(s.muted));
@@ -181,7 +187,8 @@ function openSettings() {
   preview?.abort();
   settingsTriggerFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   settingsOpen = true;
-  const canCalibrate = !contextLost && screen !== 'playing' && screen !== 'arming' && screen !== 'loading';
+  stageElement.inert = true;
+  const canCalibrate = !contextLost && screen !== 'home' && screen !== 'playing' && screen !== 'arming' && screen !== 'loading';
   settingsBackdrop.innerHTML = settingsModalHtml(getSettings(), canCalibrate);
   settingsBackdrop.hidden = false;
   settingsBackdrop.querySelector<HTMLElement>('.settings-close, button, input')?.focus({ preventScroll: true });
@@ -189,6 +196,12 @@ function openSettings() {
 
 function closeSettings(restoreFocus = true) {
   if (!settingsOpen) return;
+  if (changingCat && restoreFocus && !changingCat.close) {
+    changingCat.close = true;
+    return;
+  }
+  changingCat = undefined;
+  stageElement.inert = false;
   settingsOpen = false;
   settingsBackdrop.hidden = true;
   settingsBackdrop.innerHTML = '';
@@ -232,12 +245,72 @@ async function startCalibrationFromModal() {
     hill.leave();
     sports.leave();
   }
-  if (!ready) {
+  if (!ready || !stage.currentCat) {
     void audio.unlock().catch(() => {});
     const ok = await initialize(false);
     if (!ok) return;
   }
   void start('calibration');
+}
+
+let changingCat: { cat: Cat; close: boolean } | undefined;
+
+async function chooseCat(cat: Cat) {
+  if (changingCat?.cat === cat || (!changingCat && getSettings().cat === cat)) return;
+  const status = settingsBackdrop.querySelector<HTMLElement>('.cat-status')!;
+  const buttons = settingsBackdrop.querySelectorAll<HTMLButtonElement>('[data-settings="cat"]');
+  const calibrate = settingsBackdrop.querySelector<HTMLButtonElement>('[data-settings="calibrate"]');
+  const request = { cat, close: false };
+  changingCat = request;
+  if (calibrate) calibrate.disabled = true;
+  for (const button of buttons) button.toggleAttribute('data-loading', button.dataset.cat === cat);
+  status.textContent = '';
+  const notice = window.setTimeout(() => {
+    if (changingCat === request) status.textContent = '正在准备猫猫的动作…';
+  }, 350);
+  let timeout: number | undefined;
+  try {
+    const cards = Array.from(overlay.querySelectorAll<HTMLImageElement>('.scene-view img'));
+    const covers = cards.map(img => sceneImage(img.closest<HTMLElement>('.scene-card')!.dataset.action!, cat));
+    const plaque = overlay.querySelector<HTMLImageElement>('.title-menu .plaque-art');
+    // Only the visible screen needs artwork. Cached stages check the selected
+    // cat on re-entry. Never reload an audio engine or ask for mic access here.
+    const prepare = screen === 'sports' ? sports.prepareCat(cat)
+      : screen === 'hill' ? hill.prepareCat(cat)
+      : !outsideWorkshop() && ready ? stage.prepareCat(cat) : undefined;
+    const [apply] = await Promise.race([
+      Promise.all([prepare, ...covers.map(decodeArt), decodeArt(catUrl(cat, 'wordmark')),
+        screen === 'home' ? decodeArt(greetingUrl(cat)) : undefined,
+        plaque ? decodeArt(catUrl(cat, 'title-plaque')) : undefined]),
+      new Promise<never>((_, reject) => { timeout = window.setTimeout(reject, 10000); }),
+    ]);
+    if (changingCat !== request) return;
+    apply?.();
+    status.textContent = '';
+    cards.forEach((img, i) => { img.src = covers[i]; });
+    if (plaque) {
+      plaque.src = catUrl(cat, 'title-plaque');
+      overlay.querySelector('#game-title')!.textContent = workshopTitle(cat);
+    }
+    stageElement.dataset.cat = cat;
+    town.setCat(cat);
+    updateSettings({ cat });
+    requestPaint();
+  } catch {
+    if (changingCat === request) {
+      status.textContent = '猫猫暂时没来，检查网络后再试试。';
+      request.close = false;
+    }
+  } finally {
+    window.clearTimeout(timeout);
+    window.clearTimeout(notice);
+    if (changingCat === request) {
+      changingCat = undefined;
+      if (calibrate) calibrate.disabled = false;
+      for (const button of buttons) button.removeAttribute('data-loading');
+      if (request.close) closeSettings();
+    }
+  }
 }
 
 settingsBackdrop.addEventListener('click', (event) => {
@@ -247,6 +320,7 @@ settingsBackdrop.addEventListener('click', (event) => {
   }
   const btn = (event.target as Element).closest<HTMLButtonElement>('[data-settings]');
   switch (btn?.dataset.settings) {
+    case 'cat': if (isCat(btn.dataset.cat)) void chooseCat(btn.dataset.cat); break;
     case 'close': closeSettings(); break;
     case 'mute': updateSettings({ muted: !getSettings().muted }); break;
     case 'hill-key': updateSettings({ hillKeyMode: !getSettings().hillKeyMode }); break;
@@ -410,7 +484,7 @@ function enterScene(action: string) {
       return hill.enter();
     }
     if (contextLost) show('error', panel('工坊暂时无法打开', '<p>图形设备正在恢复。</p>', button('scenes', '切换场景')));
-    else if (ready) welcome();
+    else if (ready && stage.currentCat) welcome();
     else return initialize().then(() => {});
   });
 }
@@ -948,10 +1022,14 @@ canvas.addEventListener('webglcontextrestored', () => {
 });
 
 async function initialize(showWelcome = true): Promise<boolean> {
-  show('loading', panel('Mallow 的夜灯工坊', '<p>正在布置工作台…</p>'), false);
+  show('loading', panel(workshopTitle(getSettings().cat), '<p>正在布置工作台…</p>'), false);
   try {
-    stage = new WorkshopStage(canvas);
-    await stage.load();
+    if (ready) {
+      await stage.loadCat();
+    } else {
+      stage = new WorkshopStage(canvas);
+      await stage.load();
+    }
     ready = true;
     if (!contextLost && showWelcome) welcome();
     return !contextLost;

@@ -35,14 +35,18 @@
   .scene-card { aspect-ratio: 1.12; }
   .scene-card:first-child { grid-column: span 2; }
   /* Use the inner paintings of the source diptych, without its old labels. */
-  .scene-card:is([data-action=workshop],[data-action=hill]) img {
+  .stage:not([data-cat=milk]) .scene-card:is([data-action=workshop],[data-action=hill]) img {
     height: 232%;
     width: auto;
     top: -49.5%;
     left: 50%;
     translate: -27% 0;
   }
-  .scene-card[data-action=hill] img { translate: -73% 0; }
+  .stage:not([data-cat=milk]) .scene-card[data-action=hill] img { translate: -73% 0; }
+  .stage[data-cat=milk] .scene-card:is([data-action=workshop],[data-action=hill]) img {
+    object-position: 28% center;
+  }
+  .stage[data-cat=milk] .scene-card[data-action=ski] img { object-position: 12% center; }
   .scene-card:last-child {
     grid-column: 1 / -1;
     justify-self: center;

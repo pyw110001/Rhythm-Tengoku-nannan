@@ -64,7 +64,7 @@ button { touch-action: manipulation; }
   width: min(45%, 78cqh);
 }
 .invitation h1 { margin: 0; width: 100%; }
-.invitation img { display: block; width: 100%; filter: drop-shadow(0 .7cqh .45cqh #330e4766); }
+.invitation img { display: block; width: 100%; height: auto; filter: drop-shadow(0 .7cqh .45cqh #330e4766); }
 .enter-town {
   position: relative;
   width: 67%;
@@ -112,9 +112,48 @@ button { touch-action: manipulation; }
 .welcome-cat {
   position: absolute;
   inset: 0;
-  background: url("/art/greeting.webp") no-repeat;
+  background-repeat: no-repeat;
   image-rendering: pixelated;
   filter: drop-shadow(0 .42cqh .14cqh #310e2399);
+}
+/* The white cat has detailed contours. Preserve fractional device pixels
+   without changing the pixel grid used for Mallow's original animations. */
+.stage[data-cat=milk] :is(.welcome-cat, #workshop, #hill canvas, #sports canvas) {
+  image-rendering: auto;
+}
+.change-cat {
+  position: absolute;
+  bottom: max(3.1cqh, var(--safe-b));
+  left: 72.7%;
+  translate: -50% 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .46em;
+  padding: 0 1.13em .16em;
+  min-height: max(44px, 2.64em);
+  background: var(--oak) center / 100% 100% no-repeat;
+  border: 0;
+  font: 800 clamp(16px, min(2cqw, 2.7cqh), 26px)/1 var(--songti);
+  color: #ffe5ad;
+  text-shadow: 0 .1em #47191d;
+  filter: drop-shadow(0 3px 0 #270c2455);
+  z-index: 1;
+}
+.change-cat img { width: 1.24em; height: 1.24em; object-fit: contain; }
+.change-cat b { color: #fff0c6; font: 700 1.15em/1 var(--pixel); }
+.change-cat span { border-left: 1px solid #d88951; padding-left: .56em; white-space: nowrap; }
+.change-cat:is(:focus-visible, :hover) { filter: brightness(1.2) drop-shadow(0 0 6px #ffcf5c); }
+.change-cat:active { transform: translateY(2px); }
+@media (orientation: portrait), (max-height: 435px) {
+  .change-cat {
+    top: max(1.7cqh, calc(var(--safe-t) + 5px));
+    right: max(2.4cqw, calc(var(--safe-r) + 9px));
+    bottom: auto;
+    left: auto;
+    translate: none;
+    padding-inline: .93em;
+  }
 }
 .sky-lights { pointer-events: none; }
 .sky-lights > *, .hello-notes i {

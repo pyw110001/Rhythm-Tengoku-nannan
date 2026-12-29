@@ -1,4 +1,6 @@
 import { ellipse, halo, paw, star } from './stage-ink.ts';
+import { CatArt, catUrl, decodeArt, fitScene } from './cat-art.ts';
+import type { Cat } from './settings.ts';
 import { prints, yarnBall } from './studio-yarn.ts';
 import { breaker, reflections, whitewater } from './surf-break.ts';
 import { ramp, landingSnow } from './snow-jump.ts';
@@ -59,6 +61,12 @@ export class SportsStage {
   private buddies!: HTMLImageElement;
   private world?: SportsWorld;
   private disposed = false;
+  private lastFrame?: SportFrame;
+  private readonly costumes = new CatArt(
+    cat => Promise.all([this.sport + '-cat', this.sport + '-moves', 'sports-finale']
+      .map(name => decodeArt(catUrl(cat, name)))),
+    (_, [cat, moves, finale]) => { this.cat = cat; this.moves = moves; this.finale = finale; },
+  );
 
   constructor(canvas: HTMLCanvasElement, sport: Sport) {
     this.sport = sport;
@@ -72,14 +80,22 @@ export class SportsStage {
 
   async load() {
     try {
-      [this.backdrop, this.cat, this.buddies, this.moves, this.finale] = await Promise.all([
-        art(this.sport + '-bg'), art(this.sport + '-cat'), art('buddies'), art(this.sport + '-moves'),
-        art('sports-finale'), this.loadBackground(),
+      [this.backdrop, this.buddies] = await Promise.all([
+        art(this.sport + '-bg'), art('buddies'), this.costumes.load(), this.loadBackground(),
       ]);
     } catch (error) {
       this.dispose();
       throw error;
     }
+  }
+
+  async prepareCat(cat: Cat) {
+    const apply = await this.costumes.prepare(cat);
+    return () => {
+      if (this.disposed) return;
+      apply();
+      if (this.lastFrame) this.draw(this.lastFrame);
+    };
   }
 
   private async loadBackground() {
@@ -106,7 +122,9 @@ export class SportsStage {
   }
 
   draw(frame: SportFrame) {
+    this.lastFrame = frame;
     const c = this.ctx;
+    fitScene(c, this.costumes.skin, 960, 1440);
     const m = sportMotion(this.sport, frame);
     const hit = m.hit ? clamp(1 - m.age / 620) ** 2 : 0;
     const travel = frame.reduced ? 0 : m.menu ? .48 : .20;
@@ -144,8 +162,8 @@ export class SportsStage {
     const box = spriteBox(this.sport, move.drawing, width, pose);
     const sheet = box.sheet === 'cat' ? this.cat : box.sheet === 'finale' ? this.finale : this.moves;
     c.save();
-    // Only the cat uses nearest-neighbour sampling. Keep the soft environmental light.
-    c.imageSmoothingEnabled = false;
+    // Preserve Mallow's hard pixels and Milk's fine fur during board rotations.
+    c.imageSmoothingEnabled = this.costumes.skin === 'milk';
     c.translate(x + move.dx, y + move.dy);
     c.rotate(angle + move.angle);
     c.drawImage(sheet, box.left, box.top, box.w, box.h, box.x, box.y, box.width, box.height);

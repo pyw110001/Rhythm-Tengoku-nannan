@@ -1,6 +1,14 @@
 import { MAX_CALIBRATION_MS } from './rhythm.ts';
 
+export const catNames = { mallow: 'Mallow', milk: 'milk' } as const;
+export type Cat = keyof typeof catNames;
+
+export function isCat(value: unknown): value is Cat {
+  return value === 'mallow' || value === 'milk';
+}
+
 export interface GameSettings {
+  cat: Cat;
   bgmVolume: number;
   sfxVolume: number;
   muted: boolean;
@@ -12,6 +20,7 @@ const OFFSET_STORAGE_KEY = 'mallow-workshop/offset-ms';
 const SETTINGS_STORAGE_KEY = 'mallow-town/settings-v1';
 
 const DEFAULT_SETTINGS: GameSettings = {
+  cat: 'mallow',
   bgmVolume: 1,
   sfxVolume: 1,
   muted: false,
@@ -56,6 +65,7 @@ function hydrateFromStorage(storage: Storage): GameSettings {
     if (typeof rawSettings === 'string' && rawSettings.length > 0) {
       const parsed = JSON.parse(rawSettings) as Partial<GameSettings> | null;
       if (parsed && typeof parsed === 'object') {
+        if (isCat(parsed.cat)) next.cat = parsed.cat;
         if (typeof parsed.bgmVolume === 'number') {
           next.bgmVolume = clampVolume(parsed.bgmVolume, DEFAULT_SETTINGS.bgmVolume);
         }
@@ -115,6 +125,7 @@ function persist(next: GameSettings): void {
   }
   try {
     const payload = {
+      cat: next.cat,
       bgmVolume: next.bgmVolume,
       sfxVolume: next.sfxVolume,
       muted: next.muted,
@@ -134,6 +145,7 @@ export function getSettings(): GameSettings {
 export function updateSettings(patch: Partial<GameSettings>): GameSettings {
   syncStorage();
   const next: GameSettings = {
+    cat: isCat(patch.cat) ? patch.cat : state.cat,
     bgmVolume: patch.bgmVolume !== undefined ? clampVolume(patch.bgmVolume, state.bgmVolume) : state.bgmVolume,
     sfxVolume: patch.sfxVolume !== undefined ? clampVolume(patch.sfxVolume, state.sfxVolume) : state.sfxVolume,
     muted: patch.muted !== undefined ? Boolean(patch.muted) : state.muted,
@@ -141,7 +153,8 @@ export function updateSettings(patch: Partial<GameSettings>): GameSettings {
     hillKeyMode: patch.hillKeyMode !== undefined ? Boolean(patch.hillKeyMode) : state.hillKeyMode,
   };
 
-  const changed = next.bgmVolume !== state.bgmVolume
+  const changed = next.cat !== state.cat
+    || next.bgmVolume !== state.bgmVolume
     || next.sfxVolume !== state.sfxVolume
     || next.muted !== state.muted
     || next.offsetMs !== state.offsetMs

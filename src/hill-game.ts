@@ -14,7 +14,7 @@ import { HillStage } from './hill-stage.ts';
 import type { HillFrame } from './hill-stage.ts';
 import { triggerPop } from './feedback.ts';
 import { ratingFor, recordSceneBest, type Rating } from './score.ts';
-import { getSettings, subscribeSettings, updateSettings } from './settings.ts';
+import { getSettings, subscribeSettings, updateSettings, type Cat } from './settings.ts';
 import { timingChart } from './timing-chart.ts';
 
 type Phase = 'hidden' | 'loading' | 'title' | 'difficulty' | 'permission' | 'trial' | 'playing' | 'paused' | 'error' | 'result';
@@ -245,10 +245,20 @@ export class HillGame {
     }
   }
 
+  async prepareCat(cat: Cat) {
+    if (!this.ready) return;
+    const apply = await this.stage.prepareCat(cat);
+    return () => {
+      apply();
+      if (this.phase === 'paused') this.stage.draw(this.frame);
+    };
+  }
+
   async enter() {
     this.root.hidden = false;
     this.syncKeyMode();
-    if (this.ready) return this.title();
+    if (this.ready && this.stage.currentCat) return this.title();
+    this.ready = false;
     this.screen('loading', switcher + board('蒲公英山丘', '正在准备花田…', ''));
     try {
       await this.stage.load();

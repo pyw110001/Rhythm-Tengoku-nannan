@@ -1,10 +1,12 @@
 import type { SceneSignals } from './scene-signals.ts';
 import {
-  CanvasTexture, Color, Mesh, MeshBasicMaterial, NearestFilter, NoToneMapping, OrthographicCamera,
+  CanvasTexture, Color, LinearFilter, Mesh, MeshBasicMaterial, NearestFilter, NoToneMapping, OrthographicCamera,
   PlaneGeometry, Scene, ShaderMaterial, SRGBColorSpace, TextureLoader, Vector2, WebGLRenderer,
 } from 'three';
 import { drawLampSignals } from './lamp-signals.ts';
 import { MallowSprite } from './mallow.ts';
+import { CatArt, catUrl, greetingUrl, rasterWidth } from './cat-art.ts';
+import type { Cat } from './settings.ts';
 import type { WorkshopMove } from './workshop-moves.ts';
 import { makeInstruments, makeWindowScenery, windowShowFragment, workshopLighting } from './show-art.ts';
 import type { ShowFrame } from './show.ts';
@@ -169,6 +171,13 @@ export class WorkshopStage {
   }, true);
   private readonly showPlane: Mesh<PlaneGeometry, ShaderMaterial>;
   private readonly mallow: MallowSprite;
+  private readonly costumes = new CatArt(
+    cat => Promise.all([
+      cat === 'milk' ? greetingUrl(cat, this.renderer.capabilities.maxTextureSize) : catUrl(cat, 'mallow-atlas'),
+      catUrl(cat, 'workshop-moves'), catUrl(cat, 'workshop-faces'),
+    ].map(url => this.loadTexture(url, cat === 'milk'))),
+    (cat, [classic, moves, faces]) => this.mallow.load(classic, moves, faces, cat),
+  );
   private readonly signalInk: CanvasRenderingContext2D;
   private readonly signalLayer: Mesh<PlaneGeometry, MeshBasicMaterial>;
   private readonly windows: Mesh<PlaneGeometry, ShaderMaterial>[];
@@ -218,30 +227,36 @@ export class WorkshopStage {
     }), 885, 656, 9, 9, 6));
   }
 
+  private async loadTexture(url: string, detailed = false) {
+    const texture = await new TextureLoader().loadAsync(url);
+    texture.colorSpace = SRGBColorSpace;
+    texture.magFilter = texture.minFilter = detailed ? LinearFilter : NearestFilter;
+    texture.generateMipmaps = false;
+    texture.needsUpdate = true;
+    this.renderer.initTexture(texture);
+    return texture;
+  }
+
+  prepareCat(cat: Cat) { return this.costumes.prepare(cat); }
+  get currentCat() { return this.costumes.current; }
+  loadCat() { return this.costumes.load(); }
+
   async load(): Promise<void> {
-    const loader = new TextureLoader();
-    const assets = ['workshop.webp', 'lamp-on.webp', 'mallow-atlas.webp', 'workshop-moves.webp', 'workshop-faces.webp'];
-    const textures = await Promise.all(assets.map(async (file) => {
-      const texture = await loader.loadAsync(`${import.meta.env.BASE_URL}art/${file}`);
-      texture.colorSpace = SRGBColorSpace;
-      texture.magFilter = NearestFilter;
-      texture.minFilter = NearestFilter;
-      texture.generateMipmaps = false;
-      texture.needsUpdate = true;
-      this.renderer.initTexture(texture);
-      return texture;
-    }));
-    const [workshop, lamp, character, moves, faces] = textures;
+    const [workshop, lamp] = await Promise.all([
+      this.loadTexture(catUrl('mallow', 'workshop')), this.loadTexture(catUrl('mallow', 'lamp-on')),
+      this.costumes.load(),
+    ]);
     this.room.uniforms.stillRoom.value = workshop;
     this.room.uniforms.brightRoom.value = lamp;
     this.showLighting.uniforms.stillRoom.value = workshop;
     this.renderer.initTexture(this.showLighting.uniforms.instruments.value);
     this.renderer.initTexture(this.showLighting.uniforms.scenery.value);
-    this.mallow.load(character, moves, faces);
     await this.renderer.compileAsync(this.scene, this.camera);
   }
 
   render(frame: Frame): void {
+    const pixels = rasterWidth(this.costumes.skin, width);
+    if (this.renderer.domElement.width !== pixels) this.renderer.setSize(pixels, pixels * height / width, false);
     this.room.uniforms.lamp.value = frame.lamp;
     this.room.uniforms.press.value = frame.press;
     this.room.uniforms.touch.value = frame.touch;

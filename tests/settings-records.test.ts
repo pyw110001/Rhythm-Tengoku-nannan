@@ -44,6 +44,7 @@ test('settings persist offset under legacy key and other fields under settings-v
   const env = withStorage({ 'mallow-workshop/offset-ms': '42' });
   try {
     assert.deepEqual(getSettings(), {
+      cat: 'mallow',
       bgmVolume: 1,
       sfxVolume: 1,
       muted: false,
@@ -59,6 +60,7 @@ test('settings persist offset under legacy key and other fields under settings-v
       hillKeyMode: true,
     });
     assert.deepEqual(updated, {
+      cat: 'mallow',
       bgmVolume: 1,
       sfxVolume: 0,
       muted: true,
@@ -67,6 +69,7 @@ test('settings persist offset under legacy key and other fields under settings-v
     });
     assert.equal(env.map.get('mallow-workshop/offset-ms'), String(MAX_CALIBRATION_MS));
     assert.deepEqual(JSON.parse(env.map.get('mallow-town/settings-v1')!), {
+      cat: 'mallow',
       bgmVolume: 1,
       sfxVolume: 0,
       muted: true,
@@ -80,6 +83,43 @@ test('settings persist offset under legacy key and other fields under settings-v
   } finally {
     env.restore();
   }
+});
+
+test('an older save keeps its sound, input and scores when switching cats across visits', () => {
+  const key = 'mallow-town/settings-v1';
+  const old = { hillKeyMode: true, muted: false, bgmVolume: .42, sfxVolume: .65 };
+  const env = withStorage({ [key]: JSON.stringify(old), 'mallow-workshop/offset-ms': '35' });
+  const seen: string[] = [];
+  const off = subscribeSettings(settings => seen.push(settings.cat));
+  try {
+    assert.equal(getSettings().cat, 'mallow');
+    recordSceneBest('ski', 'advanced', 88710, true, false);
+    const previous = getSceneBest('ski', 'advanced');
+    assert.equal(previous?.score, 88710);
+    updateSettings({ cat: 'milk' });
+    updateSettings({ cat: 'milk' });
+    assert.deepEqual(seen, ['milk']);
+    assert.deepEqual(JSON.parse(env.map.get(key)!), { ...old, cat: 'milk' });
+    const reload = withStorage(Object.fromEntries(env.map));
+    try {
+      assert.deepEqual(getSettings(), { ...old, cat: 'milk', offsetMs: 35 });
+      assert.deepEqual(getSceneBest('ski', 'advanced'), previous);
+      updateSettings({ cat: 'mallow' });
+      assert.deepEqual(getSceneBest('ski', 'advanced'), previous);
+      assert.deepEqual(seen, ['milk', 'mallow']);
+    } finally { reload.restore(); }
+  } finally {
+    off();
+    env.restore();
+  }
+});
+
+test('invalid saved character ids fall back to Mallow and never become art URLs', () => {
+  const env = withStorage({ 'mallow-town/settings-v1': JSON.stringify({ cat: '../bad', muted: true }) });
+  try {
+    assert.equal(getSettings().cat, 'mallow');
+    assert.equal(getSettings().muted, true);
+  } finally { env.restore(); }
 });
 
 test('settings subscriptions notify on changes, unsubscribe cleanly, and survive blocked storage', () => {

@@ -17,6 +17,8 @@ npm run dev -- --port 4177
 
 打开[本地游戏](http://127.0.0.1:4177/)，轻点猫猫打招呼，选「进入小镇」打开五个场景。键盘可用 `Enter` 或空格进入小镇，方向键选择画框，`Enter` 确认。关卡标题页可用「切换场景」或 `Esc` 返回选关，选关页点小屋或按 `Esc` 回到欢迎页。
 
+首页点猫咪名字旁的「换猫」，即可在蓝眼布偶 Mallow 和白色长毛猫 milk 之间切换。选中 milk 后，首页会显示「Milk的节奏小镇」。轻点熟睡的 milk 可以叫醒它。选关、关卡标题和暂停时也能在设置里换猫。浏览器会记住选择，两只猫共用成绩和延迟校准。
+
 ## 手机与平板
 
 竖屏时画框保留完整的关卡画面，判定、节奏提示与操作区分开显示。横屏时画面展开，菜单和结算在画面旁。转动设备可以继续当前曲目。
@@ -182,7 +184,8 @@ python scripts/prepare-moonlit.py --check
 
 ## 素材署名
 
-- 首页横竖屏背景、标题和触屏控件由内置 ImageGen 生成，欢迎动画沿用工坊的 Mallow。见[小镇原稿与提示词](art-source/town/README.md)。
+- 首页横竖屏背景、标题和触屏控件由内置 ImageGen 生成，默认欢迎动画沿用工坊的 Mallow。见[小镇原稿与提示词](art-source/town/README.md)。
+- milk 的首页动作参考了 [mallow-desktop 的白猫琥珀](https://github.com/pyw110001/mallow-desktop/tree/1e0fe390c11a2371be661eaf74b79475d5debd81/Resources)。内置 ImageGen 参照白猫原画重绘了 28 幅欢迎动作和五关专用的 79 幅立绘。见 [milk 原稿与打包说明](art-source/milk/README.md)。
 
 - 肉垫节拍操、极光雪道和芒果湾冲浪现用的三张选关图与 48 幅关内立绘由内置 ImageGen 参照夜灯工坊和蒲公英山丘重绘。见[复古像素立绘、打包说明与提示词](art-source/retro/README.md)。
 - 五关新增的 63 幅猫猫动作与表情由内置 ImageGen 参照原画生成，分布在七张透明图集中。见[动作原稿与提示词](art-source/motion-prompts.md)。
@@ -191,8 +194,9 @@ python scripts/prepare-moonlit.py --check
 - 旧版配乐《The Show Must Be Go》由 Kevin MacLeod 创作，ISRC `USUAN1500068`。原有 `00:34.921–01:27.285` 剪辑已归档在 `audio-source/`，当前游戏不加载该文件。[原曲与署名](https://incompetech.com/music/royalty-free/index.html?Search=Search&isrc=USUAN1500068) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - Mallow 源自同名 Codex 宠物。角色图集从四张透明关键帧和表情对照烘焙，加入醒来、侧听、伏身、连打和谢幕的整猫帧。每格为 128 × 120 像素。[Mallow 原始素材](https://github.com/pyw110001/mallow-codex-pet)
 
-角色与演奏场景使用无损 WebP，首页背景和大型控件用高质量 WebP 缩短首屏加载时间。600 帧角色图集排为 24 列，尺寸为 3072 × 3000。每种演奏姿势都有对应的笑脸、疑惑和失落表情，分别保留三档强度。原始场景、木牌和角色源文件保留在 `art-source/`。使用 Node.js 24 和支持 libwebp 的 FFmpeg 可重制全部运行时图片。
+Mallow 与演奏场景使用无损 WebP，首页背景、milk 和大型控件用高质量 WebP。Mallow 的 600 帧图集排为 24 列，尺寸为 3072 × 3000。每种演奏姿势都有对应的笑脸、疑惑和失落表情，分别保留三档强度。原始场景、木牌和角色源文件保留在 `art-source/`。使用 Node.js 24 和支持 libwebp 的 FFmpeg 可依次打包原版素材、milk 图集与换猫头像。milk 的五张选关预览为游戏实景截图，单独保存在 `public/art/milk/card-*.webp`。
 
 ```sh
 npm run art
+npm run art:milk
 ```

@@ -1,4 +1,6 @@
 import type { SceneSignals } from './scene-signals.ts';
+import { CatArt, catUrl, decodeArt, fitScene } from './cat-art.ts';
+import type { Cat } from './settings.ts';
 import { pinwheel } from './pinwheel.ts';
 import { ease } from './motion.ts';
 import { hillDrawings, hillMove } from './hill-moves.ts';
@@ -191,12 +193,16 @@ export class HillStage {
   private sky!: HTMLImageElement;
   private cat!: HTMLImageElement;
   private moves!: HTMLImageElement;
+  private skin: Cat = 'mallow';
+  private readonly costumes = new CatArt(
+    cat => Promise.all(['hill-mallow', 'hill-moves'].map(name => decodeArt(catUrl(cat, name)))),
+    (skin, [cat, moves]) => { this.skin = skin; this.cat = cat; this.moves = moves; },
+  );
   private night: CanvasGradient;
   private loading?: Promise<void>;
 
   constructor(canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d', { alpha: false })!;
-    this.ctx.imageSmoothingEnabled = false;
     this.night = this.ctx.createLinearGradient(0, 0, 0, 360);
     this.night.addColorStop(0, '#0d1246f8');
     this.night.addColorStop(.45, '#271d68da');
@@ -205,11 +211,16 @@ export class HillStage {
     this.night.addColorStop(1, '#120c36c4');
   }
 
-  load() {
-    return this.loading ??= Promise.all([asset('hill-sunset'), asset('hill-mallow'), asset('hill-moves')])
-      .then(([sky, cat, moves]) => { this.sky = sky; this.cat = cat; this.moves = moves; })
+  get currentCat() { return this.costumes.current; }
+
+  async load() {
+    this.loading ??= asset('hill-sunset')
+      .then(sky => { this.sky = sky; })
       .catch(error => { this.loading = undefined; throw error; });
+    await Promise.all([this.loading, this.costumes.load()]);
   }
+
+  prepareCat(cat: Cat) { return this.costumes.prepare(cat); }
 
   private landscape(f: HillFrame, t: number) {
     const c = this.ctx, night = ease((f.dusk - .08) / .86);
@@ -272,6 +283,8 @@ export class HillStage {
 
   draw(f: HillFrame) {
     const c = this.ctx, t = f.reduced ? 0 : f.time / 1000;
+    fitScene(c, this.skin, 640);
+    c.imageSmoothingEnabled = this.skin === 'milk';
     this.landscape(f, t);
     this.constellation(f, t);
     // Keep the demonstration and the live gust clear of the trial controls.
@@ -330,8 +343,15 @@ export class HillStage {
     // Close the eyes straight away, then relax the puffed mouth into a smile.
     // Use the mouth from the blowing tile, registered below the smiling nose.
     if (!cell && f.reaction.puffing && !f.reduced) {
-      c.drawImage(this.cat, 1096, 247, 73, 34,
-        211 + kick, 68 + nod + Math.round(227 * (232 - nod) / 477), 36, 17);
+      if (this.skin === 'milk') {
+        // Include the whole muzzle so the ends of milk's wider smile disappear.
+        const sy = (232 - nod) / 477;
+        c.drawImage(this.cat, 1090, 236, 91, 45,
+          86 + kick + 254 * 236 / 482, 68 + nod + 217 * sy, 91 * 236 / 482, 45 * sy);
+      } else {
+        c.drawImage(this.cat, 1096, 247, 73, 34,
+          211 + kick, 68 + nod + Math.round(227 * (232 - nod) / 477), 36, 17);
+      }
     }
     const demoShed = .4 * ease(f.demo / 310) * (1 - ease((f.demo - 470) / 350));
     const stream = prop?.state === 'hold' ? .45 * prop.progress
